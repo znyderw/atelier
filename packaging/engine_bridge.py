@@ -16,6 +16,15 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from atelier.core import Paths, steam_libraries, workshop_items, AtelierError
 
 
+def renderer_command(renderer,assets,screen,project):
+    # --silent: no wallpaper plays audio (D-004). --no-fullscreen-pause: the
+    # native pause is global and froze the other monitor; the per-monitor
+    # policy in playback_policy decides instead (D-003).
+    return [str(renderer),'--silent','--no-fullscreen-pause','--fps','30','--disable-mouse',
+            '--layer','background','--assets-dir',str(assets),'--scaling','fill',
+            '--screen-root',screen,'--bg',str(project)]
+
+
 def main():
     p=Paths(); source=p.helper/'picker.py'
     spec=importlib.util.spec_from_file_location('atelier_old_picker',source)
@@ -32,8 +41,7 @@ def main():
         handle=(lockdir/(screen+'.lock')).open('a')
         try: fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError: raise AtelierError('Já existe um renderizador Atelier neste monitor.')
-        os.set_inheritable(handle.fileno(),True)
-        # Retain the handle across execv in the unchanged legacy render function.
+        # The supervising bridge retains this lock until its renderer exits.
         libraries=steam_libraries(p)
         assets=next((library/'steamapps/common/wallpaper_engine/assets' for library in libraries
                      if (library/'steamapps/common/wallpaper_engine/assets').is_dir()),None)
@@ -46,9 +54,8 @@ def main():
         log=p.home/'.local/state/omarchy/wallpaper-engine'/(screen+'.log'); log.parent.mkdir(parents=True,exist_ok=True)
         with log.open('ab',buffering=0) as stream:
             os.dup2(stream.fileno(),1); os.dup2(stream.fileno(),2)
-        os.execv(renderer,[renderer,'--silent','--fps','30','--disable-mouse','--layer','background',
-                           '--no-fullscreen-pause','--assets-dir',str(assets),'--scaling','fill',
-                           '--screen-root',screen,'--bg',str(project)])
+        from atelier.playback_policy import run_renderer
+        return run_renderer(renderer_command(renderer,assets,screen,project), screen)
     elif action=='pick' and len(sys.argv) in (2,3):
         module.pick(sys.argv[2] if len(sys.argv)==3 else '')
     elif action=='palette' and len(sys.argv)==3:
@@ -62,6 +69,6 @@ def main():
         raise AtelierError('Operação de integração inválida.')
 
 if __name__=='__main__':
-    try: main()
+    try: raise SystemExit(main())
     except Exception as exc:
         print(str(exc),file=sys.stderr); raise SystemExit(1)

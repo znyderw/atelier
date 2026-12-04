@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -260,12 +261,19 @@ class AdditionalServices(unittest.TestCase):
     def test_migration_candidate_is_separate_and_fails_closed(self):
         sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
         from prepare_migration import prepare
-        source=Path.home()/'.config/omarchy/plugins/io.github.jholloway12.per-monitor-background/Background.qml'
-        if not source.is_file(): self.skipTest('Installed plugin fixture not available')
+        # Fixed copy of the plugin as it was before the bridge: the installed one
+        # already carries the bridge, so prepare() rightly refuses it.
+        root=Path(__file__).resolve().parents[2]
+        source=root/'tests/fixtures/per-monitor-background-before-atelier.qml'
+        plan=json.loads((root/'packaging/migration-plan.json').read_text())
+        self.assertEqual(digest(source),plan['before'])
         before=source.read_bytes(); candidate=prepare(source.read_text())
+        self.assertEqual(hashlib.sha256(candidate.encode()).hexdigest(),plan['candidateHash'])
+        with self.assertRaisesRegex(RuntimeError,'Contrato'): prepare(candidate)
         self.assertNotIn('acceptedButtons: Qt.LeftButton | Qt.RightButton',candidate)
         self.assertIn('function atelierApply',candidate)
-        self.assertIn('--monitor',candidate)
+        self.assertIn('function atelierCapabilities',candidate)
+        self.assertIn('root.atelierPaletteExit = exitCode',candidate)
         self.assertEqual(before,source.read_bytes())
         with self.assertRaises(RuntimeError): prepare('unknown plugin')
 
