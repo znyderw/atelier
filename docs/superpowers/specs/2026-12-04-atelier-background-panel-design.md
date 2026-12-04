@@ -12,7 +12,7 @@ O que ele disse que importa:
 - Nenhum wallpaper com música.
 - Ele raramente usa vídeo nos dois monitores ao mesmo tempo.
 - Categorias pelas tags do Workshop, mas renomeáveis, e com coleções próprias se ele quiser.
-- O visual do painel é dele: vai mandar uma ideia. Até lá, o resto avança.
+- O visual é dele: o design "Atelier_front" (app 0.4.0) também define o painel da barra.
 
 ## Objetivos
 
@@ -118,11 +118,50 @@ Evolução do `engine_bridge.py` e do `playback_policy.py`, sem SIGSTOP:
 
 ### 4. Painel na barra
 
-- Widget de barra no mesmo plugin, se `["service","bar-widget"]` funcionar; senão, um plugin irmão `atelier.panel`.
-- Usa `KeyboardPanel` e `PanelKeyCatcher` do Omarchy, como o Wallpaper Library.
-- **Funções:** atual no topo, busca, grade de categorias com capa e contagem, abrir uma categoria e ver seus itens, aleatório (`r` na categoria, `s` geral), teclado (setas/hjkl, Enter, `/`, Esc) e aplicar no monitor de onde o painel foi aberto.
-- **Visual: em aberto até o Pedro mandar a ideia (D-006).** A referência aprovada como ponto de partida é o layout do Wallpaper Library.
+- Widget na barra do Omarchy (a barra da shell Quickshell, não a Waybar), no mesmo plugin se `["service","bar-widget"]` funcionar; senão, um plugin irmão `atelier.panel`.
+- Usa `KeyboardPanel` e `PanelKeyCatcher` do Omarchy.
+- **Funções:**
+  - wallpaper atual no topo, busca e grade de categorias com capa e contagem;
+  - abrir uma categoria e ver os itens dela;
+  - aleatório: `r` dentro da categoria, `s` em toda a biblioteca;
+  - teclado: setas/hjkl, Enter, `/` e Esc;
+  - aplicar no monitor de onde o painel foi aberto, com troca por abas.
+- O Wallpaper Library foi removido em 2026-12-04; ele servia só de referência de layout.
 - Todo texto vindo do índice usa `textFormat: Text.PlainText`.
+
+**Visual (D-006): o mesmo design do app Atelier 0.4.0, num painel de ~620x680 px.**
+
+```
+┌───────────────────────────────────────────────┐
+│ ATELIER          DP-1  HDMI-A-1      ⤮ aleat. │  Silkscreen; abas de monitor
+├───────────────────────────────────────────────┤
+│ ┌─────────────┐  EM USO                       │
+│ │  miniatura  │  Black Souls - Grimm Despair  │  rosa / sans 16
+│ │    16:9     │  cena · leve · ■■■■ tema      │  mono, selo de peso
+│ └─────────────┘                               │
+│ buscar ____________________________________   │  linha sublinhada
+│ categorias 12                                 │
+│ ┌──────────┐ ┌──────────┐ ┌──────────┐        │
+│ │ capa     │ │ capa     │ │ capa     │        │  cards 16:9 iguais,
+│ │Game · 15 │ │Vehicle 14│ │Medieval11│        │  3 por linha
+│ └──────────┘ └──────────┘ └──────────┘        │
+│ ...                                           │
+├───────────────────────────────────────────────┤
+│ ↵ aplicar  r aleatório  / buscar  esc fechar  │  mono, cor apagada
+└───────────────────────────────────────────────┘
+```
+
+- **Cores e fontes do app:**
+  - fundo `#0e0913`, painel `#150a1e`, borda em `#efe9f5` com sombra dura `#8f7aa8`;
+  - destaques em ciano `#4ef6ff` e rosa `#ff4fb8`;
+  - Silkscreen, Schibsted Grotesk e IBM Plex Mono, com os woff2 dentro do plugin.
+  - O painel não segue o tema do Omarchy, para combinar com o app [decisão do agente; dá para trocar por `qs.Commons` se o Pedro preferir].
+- **Dentro de uma categoria:** a mesma grade de cards, com "‹ categorias" no topo e Enter aplicando direto. A janela de detalhes fica só no app.
+- **Cards:** iguais aos do app.
+  - selo de tipo (`▶ cena`, `▶ vídeo`) e selo de peso (seção 6);
+  - contorno ciano ao passar o mouse;
+  - capa com `PreserveAspectCrop` sobre a miniatura smartcrop do índice.
+- **Desempenho:** o painel só existe enquanto está aberto (Loader). Lê `index.json` uma vez por abertura e carrega no máximo as capas visíveis (`sourceSize` do tamanho do card).
 
 ### 5. Explorar (fase final)
 
