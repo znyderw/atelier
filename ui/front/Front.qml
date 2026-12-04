@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import ".."
 
-// Test front based on Downloads/Atelier_front.html. Same session API as Main.qml.
+// Atelier interface (design: Atelier_front). Same session API as the classic ui/Main.qml.
 ApplicationWindow {
     id: win
     width: 1440; height: 900

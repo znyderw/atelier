@@ -1,47 +1,54 @@
-# # Atelier
+# Atelier
 
-**Um projeto pessoal para explorar a personalização do Omarchy.**
+Um gerenciador de wallpapers e temas para o Omarchy, feito para o meu próprio desktop.
 
-O Atelier surgiu da vontade de ter um lugar só para organizar meus wallpapers, explorar temas e personalizar as cores do sistema.
+Comecei o Atelier porque meus wallpapers estavam espalhados: umas imagens em pastas, outras no Steam Workshop do Wallpaper Engine, e cada troca de fundo significava mexer em tema, cores e monitor separadamente. Eu queria um lugar só, bonito de usar, onde eu escolhesse o wallpaper, visse as cores que combinam com ele e aplicasse tudo de uma vez, em cada monitor.
 
-A ideia é criar uma alternativa mais visual e intuitiva aos gerenciadores tradicionais, com uma interface simples, sem abrir mão das opções de personalização.
+![Biblioteca do Atelier](assets/preview.png)
 
-![Interface do Atelier](assets/preview.png)
+## O que ele faz
 
-## O projeto
+**Biblioteca.** Junta as imagens do meu computador e os wallpapers do Workshop (cenas e vídeos) numa grade só. Clicando em um, abre uma janela com as cores tiradas da imagem, a escolha do monitor e o que fazer com o tema do sistema: combinar com o wallpaper, manter o atual ou escolher outro. Embaixo fica sempre o que está em uso agora.
 
-O Atelier reúne algumas funcionalidades que eu queria ter no meu próprio desktop:
+**Explorar.** Navega no Wallhaven sem baixar nada. Só as prévias são carregadas, e a imagem inteira só vem quando eu decido aplicar ou salvar.
 
-- **Wallpapers:** biblioteca visual com imagens locais e do Steam Workshop.
-- **Temas:** visualização, edição e criação de paletas de cores.
-- **Personalização:** cores extraídas dos wallpapers e configurações por monitor.
-- **Interface:** navegação simples, pré-visualizações e foco no conteúdo.
+**Temas.** Mostra os temas do Omarchy e os que eu criei, com um editor de paleta. Dá para gerar uma paleta a partir do wallpaper atual, ajustar as cores e salvar como tema novo.
 
-## Tecnologias
+![Temas e editor de paleta](assets/temas.png)
 
-Desenvolvido para o ambiente **Arch Linux + Omarchy**, utilizando:
+Também cuida de uma parte menos visível: as cenas animadas do Wallpaper Engine só rodam quando o fundo está à vista. Se uma janela cobre o monitor, a animação pausa, e uma tela cheia num monitor não congela o outro.
 
-- Python
-- PySide6 / QML
-- Hyprland e Quickshell
-- FFmpeg
-- linux-wallpaperengine
+## Como foi feito
 
-## Estado atual
+- **Python** com **PySide6** e interface em **QML**
+- Integração com o **Omarchy**, o **Hyprland** e a shell **Quickshell**
+- **linux-wallpaperengine** para as cenas do Workshop
+- **FFmpeg** para miniaturas e leitura de imagens
+- A interface segue um design próprio: escuro e com um toque de pixel art, usando as fontes Silkscreen, Schibsted Grotesk e IBM Plex Mono
 
-**Em desenvolvimento — v0.3.0**
+## Estado do projeto
 
-O Atelier já possui uma interface funcional e consegue acessar minha biblioteca de wallpapers e temas.
+**Versão 0.4.0.** Por enquanto o Atelier é um projeto pessoal. Ele funciona no meu computador, com Arch Linux, Omarchy e dois monitores, e depende de detalhes dessa configuração. Ainda não está pronto para instalar em outra máquina.
 
-Algumas integrações com o desktop ainda estão sendo testadas e ajustadas. Por enquanto, o projeto foi desenvolvido para o meu ambiente pessoal e **não está preparado para instalação e uso geral em outros sistemas**.
+A ideia é que isso mude. Conforme o projeto amadurecer, quero deixá-lo independente do meu ambiente, com uma instalação simples, para que outras pessoas que usam Omarchy também possam usar.
 
-O código está disponível principalmente para compartilhar o desenvolvimento e registrar minha evolução com Linux, interfaces gráficas e integração com o sistema.
+Se quiser rodar mesmo assim (no Omarchy, com PySide6 instalado):
+
+```
+./run-atelier                     # só olha a biblioteca, sem mexer no desktop
+./run-atelier --enable-desktop    # aplica wallpapers e temas de verdade
+./run-atelier --demo              # demonstração com imagens de exemplo
+```
 
 ## Próximos passos
 
-- Finalizar e validar as integrações com o Omarchy.
-- Melhorar o editor de temas.
-- Refinar a experiência de uso.
-- Tornar o projeto mais independente das configurações do meu ambiente.
+- Um motor de fundo próprio, para não depender mais de um plugin de terceiros e gastar o mínimo de CPU e memória de vídeo.
+- Um painel na barra do Omarchy para trocar de wallpaper por categoria sem abrir o app.
+- Categorias automáticas a partir das tags do Workshop, que eu possa renomear, e coleções próprias.
+- Buscar no Workshop direto pelo Explorar.
+- Um aviso para os wallpapers que pesam mais no hardware.
+- Uma instalação que funcione fora do meu computador.
 
----
+## Licença das fontes
+
+As fontes em `ui/front/fonts` usam a SIL Open Font License 1.1. Os detalhes estão em `ui/front/fonts/OFL.txt`.
