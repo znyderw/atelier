@@ -7,6 +7,7 @@ open the application. No package installation or Omarchy update is performed.
 import json
 import html
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -14,6 +15,19 @@ import time
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from atelier.core import AtelierError, Paths, Store, Desktop, atomic_json, run, digest, lock
+
+
+def has_installed_bridge(plugin):
+    # Only selects non-destructive service recovery. The live capabilities
+    # response remains the authority; never use this to authorize installation.
+    try:
+        source=plugin.read_text()
+    except (OSError,UnicodeError):
+        return False
+    return all(re.search(pattern,source,re.MULTILINE) for pattern in (
+        r'^\s*function atelierCapabilities\(\): string\s*\{',
+        r'^\s*function atelierApply\(screenName: string, payload: string\): string\s*\{',
+    ))
 
 
 def activate(root=ROOT,paths=None,runner=run,sleep=time.sleep):
@@ -28,7 +42,31 @@ def _activate(root,paths,runner,sleep):
     if not monitors: raise AtelierError('Nenhum monitor ativo na sessão Hyprland.')
     if desktop.capabilities().get('apply'):
         return {'alreadyActive':True,'monitors':[m['name'] for m in monitors]}
-    plan=json.loads((root/'packaging/migration-plan.json').read_text())
+    plan_path=root/'packaging/migration-plan.json'
+    plan=json.loads(plan_path.read_text()) if plan_path.exists() else {}
+    if has_installed_bridge(paths.plugin) or (plan.get('candidateHash') and digest(paths.plugin)==plan['candidateHash']):
+        # The bridge is installed; an unavailable service must not be treated
+        # as an uninstalled plugin or cause the migration to run again.
+        runner(['omarchy','plugin','enable','io.github.jholloway12.per-monitor-background'])
+        for _ in range(40):
+            if desktop.capabilities().get('apply'):
+                return {'alreadyActive':True,'monitors':[m['name'] for m in monitors]}
+            sleep(.25)
+        runner(['omarchy-shell','shell','rescanPlugins'])
+        for _ in range(12):
+            if desktop.capabilities().get('apply'):
+                return {'alreadyActive':True,'monitors':[m['name'] for m in monitors]}
+            sleep(.25)
+        # Reload the installed plugin, including local extensions such as
+        # GameMode. Never reinstall or roll back an existing custom bridge.
+        runner(['omarchy','restart','shell'],timeout=150)
+        for _ in range(60):
+            if desktop.capabilities().get('apply'):
+                return {'alreadyActive':True,'monitors':[m['name'] for m in monitors],'shellRestarted':True}
+            sleep(.25)
+        raise AtelierError('A integração está instalada, mas a shell não confirmou a ponte Atelier: '+desktop.capability_error)
+    if not plan:
+        raise AtelierError('Plano de integração ausente; gere e revise um novo plano.')
     if digest(paths.plugin)!=plan['before']:
         raise AtelierError('O plugin foi alterado depois da preparação. Integração preservada; gere e revise um novo plano.')
     before=digest(paths.user/'default/colors.toml')
