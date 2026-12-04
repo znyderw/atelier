@@ -2,7 +2,7 @@ import QtQuick
 
 // Wheel scrolling for a Flickable: each mouse notch moves `step` pixels with a short
 // glide, instead of Qt's default nudge. Touchpads keep their own pixel deltas.
-// Put it inside the Flickable: WheelScroll { flick: myFlickable; step: 200 }
+// Put it inside the Flickable: WheelScroll { flick: myFlickable; step: 320 }
 WheelHandler {
     id: root
     required property Flickable flick
