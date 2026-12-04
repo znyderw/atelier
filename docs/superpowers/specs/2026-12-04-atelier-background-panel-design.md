@@ -25,6 +25,7 @@ O que ele disse que importa:
 5. **Painel na barra**: wallpaper atual, busca, categorias com capa, abrir categoria, aleatório (por categoria e geral) e teclado completo. Aplica no monitor onde o painel foi aberto.
 6. **Categorias** automáticas (tags do Workshop e pastas locais), renomeáveis e ocultáveis, mais coleções criadas pelo usuário.
 7. **Explorar** (fase final): Wallhaven e Workshop só com prévias. O arquivo completo só é baixado ao aplicar ou salvar.
+8. **Aviso de peso**: cada cena e vídeo mostra se é Leve, Médio ou Pesado, com base em medição real de VRAM e CPU (estimativa até a primeira execução).
 
 ## Não-objetivos
 
@@ -133,6 +134,31 @@ Evolução do `engine_bridge.py` e do `playback_policy.py`, sem SIGSTOP:
 - **Wallhaven:** aplicar ou salvar baixa o arquivo para a pasta gerenciada pelo Atelier.
 - **Workshop:** instalar abre a página do item na Steam (`steam://url/CommunityFilePage/<id>`); o Pedro se inscreve e o Atelier detecta o item na pasta do Workshop.
 
+### 6. Aviso de peso por wallpaper
+
+O Pedro quer saber quais wallpapers pesam mais. Cada item recebe um nível **Leve / Médio / Pesado**, com os números na dica (tooltip).
+
+- **Medição real (preferida).** Quando uma cena ou vídeo roda, o supervisor amostra o processo do renderer daquele monitor:
+  - quem é medido: `linux-wallpaperengine` para cenas e `owe-render` para vídeos;
+  - VRAM pelo `nvidia-smi --query-compute-apps` (por PID), CPU e RAM por `/proc/<pid>`;
+  - quando: só nos primeiros ~30 s de cada execução, a cada 5 s, guardando o pico. Fora dessa janela nada é amostrado, para a medição não virar custo;
+  - o resultado vai para o store do Atelier com data e versão do renderer, e uma nova execução atualiza a medição.
+- **Estimativa (antes da primeira execução, e no Explorar).**
+  - vídeos: resolução, fps e bitrate via `ffprobe` (ou os metadados da API no Explorar);
+  - cenas: tamanho do pacote e tags como "Audio responsive";
+  - sempre marcada como "estimativa", porque o tamanho do arquivo é um indicador fraco (verificado: cenas de 1 a 49 MB, e um vídeo de 339 MB pelo linux-wallpaperengine ocupando 988 MiB de VRAM).
+- **Limites propostos** (para a GTX 1650 de 4 GB, ajustáveis nas configurações):
+
+  | Nível | VRAM | CPU |
+  |---|---|---|
+  | Leve | < 300 MB | < 5% de um núcleo |
+  | Médio | 300 a 700 MB | 5 a 15% |
+  | Pesado | > 700 MB | > 15% |
+
+  O nível é o pior dos dois critérios.
+- **Onde aparece:** selo no card do app, nos itens do painel e nos resultados do Explorar (só estimativa). Filtro "esconder pesados" na grade.
+- Imagens paradas não são medidas: o custo delas é desprezível.
+
 ## Ordem de entrega
 
 1. **Spike de verificação (descartável).** Antes do resto, responder:
@@ -141,7 +167,7 @@ Evolução do `engine_bridge.py` e do `playback_policy.py`, sem SIGSTOP:
    - Um plugin `["service","bar-widget"]` carrega?
    - A troca entre foto e cena ao vivo pisca?
 2. Plugin `atelier.background` e supervisor de cenas, rodando em paralelo ao per-monitor-background até a troca. Depois da troca, desativar o antigo e manter o backup.
-3. Índice, categorias, capas smartcrop e `atelier-cli`. Grade do app com `PreserveAspectCrop`.
+3. Índice, categorias, capas smartcrop e `atelier-cli`. Grade do app com `PreserveAspectCrop`. Medição e selo de peso (seção 6).
 4. Painel na barra, com o visual do Pedro.
 5. Explorar.
 
@@ -153,6 +179,7 @@ Evolução do `engine_bridge.py` e do `playback_policy.py`, sem SIGSTOP:
 - **Áudio:** nenhum wallpaper toca som; nenhum stream do linux-wallpaperengine aparece no `pactl list sink-inputs`.
 - **Omarchy:** `omarchy-theme-set` e `omarchy-theme-bg-set` continuam trocando o fundo; o fundo por monitor sobrevive a `omarchy restart shell`.
 - **GameMode:** os hooks continuam liberando a VRAM das cenas durante jogos.
+- **Peso:** depois de rodar uma cena por 30 s, o selo mostra o nível e a VRAM medida, com diferença de até 10% para o `nvidia-smi` no mesmo momento. Fora dos primeiros 30 s o supervisor não chama o `nvidia-smi`.
 - **Painel:** abre em menos de 300 ms com a biblioteca atual (~100 itens) e nunca mostra markup de dados como rich text.
 - **Testes:** os existentes continuam passando; a regra do supervisor, o índice e as categorias ganham testes com dados falsos de `hyprctl`.
 
@@ -161,6 +188,7 @@ Evolução do `engine_bridge.py` e do `playback_policy.py`, sem SIGSTOP:
 - Nome final do comando (`atelier-cli` ou subcomandos de `run-atelier`).
 - Formato exato do `index.json` e do store de categorias.
 - Valor padrão de N (proposta: 5 s) e o atraso dos eventos (proposta: 300 ms).
+- Ajuste fino dos limites de peso e da fórmula de estimativa.
 - Como o plugin mostra a foto por baixo da cena ao vivo sem piscar (ordem das camadas).
 - Plugin único ou plugin irmão para o painel, conforme o spike.
 
