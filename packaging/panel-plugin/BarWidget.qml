@@ -41,7 +41,9 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "\u{F07F4}"
+    iconComponent: Component {
+      TvIcon { color: button.active && button.useActiveColor ? button.activeColor : button.foreground }
+    }
     tooltipText: "Atelier"
     onPressed: function(b) {
       if (b === Qt.MiddleButton) { if (panelLoader.item) panelLoader.item.randomAll() }
