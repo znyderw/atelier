@@ -94,6 +94,7 @@ FocusScope {
     // ---------- grid ----------
     Flickable {
         id: flick
+        WheelScroll { flick: flick; step: 240 }
         anchors.left: parent.left; anchors.top: filters.bottom; anchors.topMargin: 18; anchors.bottom: parent.bottom
         width: parent.width - (page.selected ? details.width + 30 : 0)
         contentWidth: width; contentHeight: grid.height + 100
@@ -162,6 +163,8 @@ FocusScope {
         readonly property var item: page.selected || ({})
         Sampler { id: sampler; source: page.selected ? String(page.app.asset(page.selected.image || '')) : '' }
         Flickable {
+            id: detailScroll
+            WheelScroll { flick: detailScroll; step: 140 }
             anchors.fill: parent; clip: true; boundsBehavior: Flickable.StopAtBounds
             contentHeight: detailColumn.implicitHeight + 30
             Column {
