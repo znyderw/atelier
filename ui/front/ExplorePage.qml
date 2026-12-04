@@ -110,7 +110,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter; spacing: 26
             FTab { text: 'wallhaven'; active: page.source === 'wallhaven'; accent: Style.cyan; onClicked: page.source = 'wallhaven' }
             FTab { text: 'workshop'; active: page.source === 'workshop'; accent: Style.cyan; onClicked: { page.source = 'workshop'; page.selected = null } }
-            Text { visible: page.source === 'wallhaven'; text: '//'; color: '#4a3a5a'; font.family: Style.mono; font.pixelSize: 12 }
+            Text { visible: page.source === 'wallhaven'; text: '//'; color: Style.dim; font.family: Style.mono; font.pixelSize: 12 }
             FTab { visible: page.source === 'wallhaven'; text: 'populares'; active: page.mode === 'toplist'; accent: 'transparent'; onClicked: page.setMode('toplist') }
             FTab { visible: page.source === 'wallhaven'; text: 'recentes'; active: page.mode === 'date_added'; accent: 'transparent'; onClicked: page.setMode('date_added') }
             FTab { visible: page.source === 'wallhaven'; text: 'aleatórios'; active: page.mode === 'random'; accent: 'transparent'; onClicked: page.setMode('random') }
@@ -219,7 +219,7 @@ FocusScope {
                 id: column
                 x: 14; y: 14; width: parent.width - 28; spacing: 18
                 Rectangle {
-                    width: parent.width; height: 170; color: '#1a1124'; border.width: 1; border.color: Style.tileBorder; clip: true
+                    width: parent.width; height: 170; color: Style.tileFill; border.width: 1; border.color: Style.tileBorder; clip: true
                     Image { anchors.fill: parent; anchors.margins: 1; source: details.item.thumb || ''; fillMode: Image.PreserveAspectCrop; asynchronous: true }
                 }
                 Column {
@@ -240,7 +240,7 @@ FocusScope {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: (column.width - 24) / 5; height: 30
-                                color: typeof modelData === 'string' ? modelData : '#1a1124'
+                                color: typeof modelData === 'string' ? modelData : Style.tileFill
                                 border.width: 1; border.color: Style.fg
                             }
                         }

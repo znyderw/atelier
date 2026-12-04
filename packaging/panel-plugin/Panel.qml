@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "palette.js" as Palette
 
 // Atelier bar panel (test). Reads ~/.cache/atelier/panel-index.json, written
 // by tools/panel.py; applying runs the same helper. Visual from the Atelier app.
@@ -22,16 +23,29 @@ Panel {
   readonly property string indexPath: home + "/.cache/atelier/panel-index.json"
 
   // ---- Atelier palette and type ----
-  readonly property color cBg: "#0e0913"
-  readonly property color cPanel: "#150a1e"
-  readonly property color cFg: "#efe9f5"
-  readonly property color cMuted: "#8f849d"
-  readonly property color cDim: "#6a5f76"
-  readonly property color cLine: "#2a1c38"
-  readonly property color cBorder: "#3a2a4a"
-  readonly property color cTile: "#2f2340"
-  readonly property color cCyan: "#4ef6ff"
-  readonly property color cPink: "#ff4fb8"
+  // Colors follow the active Omarchy theme, read from its colors.toml with
+  // the same rules as the app (palette.js); the fixed Atelier look is the fallback.
+  property var themeRoles: ({})
+  readonly property var pal: Palette.derive(themeRoles)
+  readonly property color cBg: pal.bg
+  readonly property color cPanel: pal.panel
+  readonly property color cFg: pal.fg
+  readonly property color cMuted: pal.muted
+  readonly property color cDim: pal.dim
+  readonly property color cLine: pal.line
+  readonly property color cBorder: pal.border
+  readonly property color cTile: pal.tileBorder
+  readonly property color cCyan: pal.cyan
+  readonly property color cPink: pal.pink
+  readonly property color cScrim: pal.scrim
+  FileView {
+    path: root.home + "/.local/state/omarchy/current/theme/colors.toml"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.themeRoles = Palette.parseToml(text())
+    onLoadFailed: root.themeRoles = ({})
+  }
   FontLoader { id: fSans; source: Qt.resolvedUrl("fonts/SchibstedGrotesk.woff2") }
   FontLoader { id: fPixel; source: Qt.resolvedUrl("fonts/Silkscreen-Regular.woff2") }
   FontLoader { id: fPixelBold; source: Qt.resolvedUrl("fonts/Silkscreen-Bold.woff2") }
@@ -224,7 +238,7 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter; spacing: 6; width: column.width - 192
               Text { text: "EM USO · " + root.monitor; textFormat: Text.PlainText; color: root.cPink; font.family: root.pixel; font.pixelSize: 9 }
               Text { width: parent.width; text: root.currentItem ? root.currentItem.name : "fora da biblioteca do atelier"; textFormat: Text.PlainText; elide: Text.ElideRight; color: root.cFg; font.family: root.sans; font.pixelSize: 16; font.weight: Font.Medium }
-              Label { font.family: root.mono; width: parent.width; elide: Text.ElideRight; text: root.currentItem ? root.kindLabel(root.currentItem) + " · " + root.currentItem.cats.join(", ") : "" }
+              Label { color: root.cMuted; font.family: root.mono; width: parent.width; elide: Text.ElideRight; text: root.currentItem ? root.kindLabel(root.currentItem) + " · " + root.currentItem.cats.join(", ") : "" }
             }
           }
 
@@ -251,7 +265,7 @@ Panel {
                 text: "‹ categorias"; color: backMouse.containsMouse ? root.cFg : root.cCyan; font.family: root.mono; font.pixelSize: 11
                 MouseArea { id: backMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.category = ""; root.cursor = 0 } }
               }
-              Label { font.family: root.mono;
+              Label { color: root.cMuted; font.family: root.mono;
                 text: root.query !== "" ? "resultados " + root.shown.length
                     : root.category !== "" ? "/  " + root.category + "  " + root.shown.length
                     : "categorias " + root.shown.length
@@ -301,8 +315,8 @@ Panel {
                 }
                 Rectangle {
                   visible: !card.isCategory && card.modelData.kind !== "Estático"
-                  x: 5; y: 5; width: badge.implicitWidth + 8; height: badge.implicitHeight + 2; color: "#b30e0913"
-                  Text { id: badge; anchors.centerIn: parent; text: card.modelData.kind === "Vídeo" ? "▶ vídeo" : "▶ cena"; color: "#ffffffee"; font.family: root.mono; font.pixelSize: 10 }
+                  x: 5; y: 5; width: badge.implicitWidth + 8; height: badge.implicitHeight + 2; color: root.cScrim
+                  Text { id: badge; anchors.centerIn: parent; text: card.modelData.kind === "Vídeo" ? "▶ vídeo" : "▶ cena"; color: root.cFg; font.family: root.mono; font.pixelSize: 10 }
                 }
                 Rectangle {
                   visible: card.isCategory || card.selected || cardMouse.containsMouse || (root.index.current || {})[root.monitor] === card.modelData.id

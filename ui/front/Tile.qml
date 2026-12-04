@@ -21,7 +21,7 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        color: '#1a1124'; border.width: 1; border.color: Style.tileBorder; clip: true
+        color: Style.tileFill; border.width: 1; border.color: Style.tileBorder; clip: true
         Image {
             id: picture
             anchors.fill: parent; anchors.margins: 1
@@ -33,8 +33,8 @@ Item {
         Rectangle {
             visible: tile.badge !== ''
             x: 6; y: 6; width: badgeText.implicitWidth + 10; height: badgeText.implicitHeight + 2
-            color: '#b30e0913'
-            Text { id: badgeText; anchors.centerIn: parent; text: tile.badge; textFormat: Text.PlainText; color: '#ffffffee'; font.family: Style.mono; font.pixelSize: 11 }
+            color: Style.scrim
+            Text { id: badgeText; anchors.centerIn: parent; text: tile.badge; textFormat: Text.PlainText; color: Style.fg; font.family: Style.mono; font.pixelSize: 11 }
         }
         Rectangle {
             visible: tile.badgeRight !== ''

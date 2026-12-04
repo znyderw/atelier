@@ -1,22 +1,31 @@
 pragma Singleton
 import QtQuick
+import 'palette.js' as Palette
 
-// Palette and type from the Atelier front design (Downloads/Atelier_front.html).
+// Type from the Atelier front design; colors from the Omarchy theme.
 QtObject {
-    readonly property color bg: '#0e0913'
-    readonly property color panel: '#150a1e'
-    readonly property color fg: '#efe9f5'
-    readonly property color muted: '#8f849d'
-    readonly property color dim: '#6a5f76'
-    readonly property color soft: '#c9bfd6'
-    readonly property color option: '#9a8fa8'
-    readonly property color line: '#2a1c38'
-    readonly property color border: '#3a2a4a'
-    readonly property color tileBorder: '#2f2340'
-    readonly property color shadow: '#8f7aa8'
-    readonly property color cyan: '#4ef6ff'
-    readonly property color pink: '#ff4fb8'
+    // Colors follow the active Omarchy theme (Front.qml feeds `theme` from
+    // atelierTheme); palette.js maps the theme roles and falls back to the
+    // fixed Atelier look when no theme can be read.
+    property var theme: ({})
+    readonly property var _p: Palette.derive(theme)
+    readonly property color bg: _p.bg
+    readonly property color panel: _p.panel
+    readonly property color tileFill: _p.tileFill
+    readonly property color fg: _p.fg
+    readonly property color muted: _p.muted
+    readonly property color dim: _p.dim
+    readonly property color soft: _p.soft
+    readonly property color option: _p.option
+    readonly property color line: _p.line
+    readonly property color border: _p.border
+    readonly property color tileBorder: _p.tileBorder
+    readonly property color shadow: _p.shadow
+    readonly property color cyan: _p.cyan
+    readonly property color pink: _p.pink
     readonly property color accent: cyan
+    readonly property color scrim: _p.scrim
+    readonly property color hover: _p.hover
 
     readonly property FontLoader _sans: FontLoader { source: Qt.resolvedUrl('fonts/SchibstedGrotesk.woff2') }
     readonly property FontLoader _pixel: FontLoader { source: Qt.resolvedUrl('fonts/Silkscreen-Regular.woff2') }

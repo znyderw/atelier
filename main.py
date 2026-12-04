@@ -43,6 +43,9 @@ def main():
             client.disconnectFromServer(); return 0
     engine=QQmlApplicationEngine()
     engine.rootContext().setContextProperty('atelierLive',not args.demo)
+    from atelier.theme_watch import ThemeColors
+    theme_colors=ThemeColors(paths.current)
+    engine.rootContext().setContextProperty('atelierTheme',theme_colors)
     if not args.demo:
         from atelier.qt import Backend, Images
         from atelier.service import Service

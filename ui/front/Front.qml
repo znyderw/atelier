@@ -18,6 +18,7 @@ ApplicationWindow {
     property int page: 0
     property string toastText: ''
 
+    Binding { target: Style; property: 'theme'; value: typeof atelierTheme !== 'undefined' && atelierTheme ? atelierTheme.palette : ({}) }
     Loader { id: liveLoader; active: win.live; sourceComponent: Component { LiveSession {} } }
     DemoSession { id: demo }
     Connections {
@@ -71,7 +72,7 @@ ApplicationWindow {
             }
             Text { id: clock; anchors.verticalCenter: parent.verticalCenter; color: Style.muted; font.family: Style.mono; font.pixelSize: 13; text: Qt.formatTime(new Date(), 'hh:mm') }
             Rectangle {
-                width: 36; height: 36; color: gear.containsMouse ? '#ffffff0d' : 'transparent'; border.width: 1; border.color: Style.border
+                width: 36; height: 36; color: gear.containsMouse ? Style.hover : 'transparent'; border.width: 1; border.color: Style.border
                 Text { anchors.centerIn: parent; text: '✲'; color: Style.soft; font.pixelSize: 17 }
                 MouseArea { id: gear; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: settings.open() }
                 Accessible.name: 'Configurações'
@@ -97,7 +98,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: 520; padding: 0
         background: Item {}
-        Overlay.modal: Rectangle { color: '#b00e0913' }
+        Overlay.modal: Rectangle { color: Style.scrim }
         property bool showDiagnostics: false
         contentItem: PixelPanel {
             title: 'configurações'

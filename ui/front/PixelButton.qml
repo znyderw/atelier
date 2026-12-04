@@ -15,7 +15,7 @@ Item {
         id: face
         width: parent.width; height: parent.height
         x: mouse.pressed ? 2 : 0; y: mouse.pressed ? 2 : 0
-        color: button.primary ? button.fill : (mouse.containsMouse ? '#ffffff10' : 'transparent')
+        color: button.primary ? button.fill : (mouse.containsMouse ? Style.hover : 'transparent')
         border.width: button.primary ? 2 : 1
         border.color: Style.fg
         Text {

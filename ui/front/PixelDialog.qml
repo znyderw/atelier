@@ -16,7 +16,7 @@ Popup {
     width: 440
     padding: 0
     background: Item {}
-    Overlay.modal: Rectangle { color: '#b00e0913' }
+    Overlay.modal: Rectangle { color: Style.scrim }
     onOpened: if (askName) { field.forceActiveFocus(); field.selectAll() }
     function accept() { if (askName && !field.text.trim()) return; close(); accepted() }
     contentItem: PixelPanel {

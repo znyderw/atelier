@@ -155,7 +155,7 @@ Evolução do `engine_bridge.py` e do `playback_policy.py`, sem SIGSTOP:
   - fundo `#0e0913`, painel `#150a1e`, borda em `#efe9f5` com sombra dura `#8f7aa8`;
   - destaques em ciano `#4ef6ff` e rosa `#ff4fb8`;
   - Silkscreen, Schibsted Grotesk e IBM Plex Mono, com os woff2 dentro do plugin.
-  - O painel não segue o tema do Omarchy, para combinar com o app [decisão do agente; dá para trocar por `qs.Commons` se o Pedro preferir].
+  - **Atualizado em 2026-12-04, decisão do Pedro:** as cores acima são só o visual de reserva. O app e o painel seguem o tema ativo do Omarchy (`~/.local/state/omarchy/current/theme/colors.toml`): fundo = `background`, texto = `foreground`, apagado = `muted`, ciano = `accent`, rosa = `magenta`; os tons intermediários saem de misturas entre fundo e texto (`ui/front/palette.js`, compartilhado com o plugin). O arquivo é relido só quando o tema muda, sem polling. Fontes e estilo continuam os do Atelier.
 - **Dentro de uma categoria:** a mesma grade de cards, com "‹ categorias" no topo e Enter aplicando direto. A janela de detalhes fica só no app.
 - **Cards:** iguais aos do app.
   - selo de tipo (`▶ cena`, `▶ vídeo`) e selo de peso (seção 6);

@@ -171,7 +171,7 @@ FocusScope {
                 id: detailColumn
                 x: 14; y: 14; width: parent.width - 28; spacing: 18
                 Rectangle {
-                    width: parent.width; height: 170; color: '#1a1124'; border.width: 1; border.color: Style.tileBorder; clip: true
+                    width: parent.width; height: 170; color: Style.tileFill; border.width: 1; border.color: Style.tileBorder; clip: true
                     Image { anchors.fill: parent; anchors.margins: 1; source: page.app.asset(details.item.image || ''); fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.height: 340 }
                 }
                 Column {
@@ -194,7 +194,7 @@ FocusScope {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: (detailColumn.width - 24) / 5; height: 30
-                                color: typeof modelData === 'string' ? modelData : '#1a1124'
+                                color: typeof modelData === 'string' ? modelData : Style.tileFill
                                 border.width: 1; border.color: Style.fg
                             }
                         }
@@ -286,7 +286,7 @@ FocusScope {
             anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter
             spacing: 16
             Rectangle {
-                width: 50; height: 36; color: '#1a1124'; border.width: 1; border.color: Style.fg; clip: true
+                width: 50; height: 36; color: Style.tileFill; border.width: 1; border.color: Style.fg; clip: true
                 Image { anchors.fill: parent; anchors.margins: 1; source: usingBar.item ? page.app.asset(usingBar.item.image) : ''; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.height: 72 }
             }
             Text { anchors.verticalCenter: parent.verticalCenter; text: 'EM USO'; color: Style.pink; font.family: Style.pixel; font.pixelSize: 10 }

@@ -3,7 +3,7 @@ import QtQuick
 Text {
     id: link
     signal clicked()
-    property color lineColor: '#6a5a7a'
+    property color lineColor: Style.dim
     color: Style.fg
     font.family: Style.mono
     font.pixelSize: 12

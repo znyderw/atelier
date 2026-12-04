@@ -24,7 +24,7 @@ Também cuida de uma parte menos visível: as cenas animadas do Wallpaper Engine
 - Integração com o **Omarchy**, o **Hyprland** e a shell **Quickshell**
 - **linux-wallpaperengine** para as cenas do Workshop
 - **FFmpeg** para miniaturas e leitura de imagens
-- A interface segue um design próprio: escuro e com um toque de pixel art, usando as fontes Silkscreen, Schibsted Grotesk e IBM Plex Mono
+- A interface tem um design próprio, com um toque de pixel art e as fontes Silkscreen, Schibsted Grotesk e IBM Plex Mono. As cores acompanham o tema do Omarchy que estiver ativo, então o app muda junto quando eu troco de tema (ou quando aplico um wallpaper com as cores dele)
 
 ## Estado do projeto
 
