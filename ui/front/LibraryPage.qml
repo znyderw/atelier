@@ -105,11 +105,10 @@ FocusScope {
             contentItem: Rectangle { implicitWidth: 4; color: Style.border }
         }
         onContentYChanged: if (contentY + height > contentHeight - 400 && page.limit < page.shown.length) page.limit += 60
-        Justified {
+        CardGrid {
             id: grid
             x: 4; y: 4; width: flick.width - 12
             items: page.shown.slice(0, page.limit)
-            rowHeight: page.selected ? 170 : 200
             selectedId: page.selected ? page.selected.id : ''
             favorites: page.session ? page.session.favorites : ({})
             badgeFor: function(item) { return Style.kindBadge(item.kind) }
@@ -222,7 +221,7 @@ FocusScope {
                     Repeater {
                         model: [
                             { key: 'Cores do wallpaper', label: 'combinar com o wallpaper' },
-                            { key: 'Manter cores atuais', label: 'manter ' + (page.session && page.session.activeTheme ? page.session.activeTheme : 'as cores atuais') },
+                            { key: 'Manter cores atuais', label: 'manter ' + (page.app.activeThemeLabel || 'as cores atuais') },
                             { key: 'other', label: page.choice.indexOf('Paleta: ') === 0 ? 'tema ' + page.choice.slice(8) : 'escolher outro…' }
                         ]
                         delegate: Item {
@@ -295,7 +294,7 @@ FocusScope {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: (page.app.monitorNames[page.session ? page.session.monitorIndex : 0] || '') + (page.session && page.session.activeTheme ? '  ·  tema ' + page.session.activeTheme : '')
+                text: (page.app.monitorNames[page.session ? page.session.monitorIndex : 0] || '') + (page.app.activeThemeLabel ? '  ·  tema ' + page.app.activeThemeLabel : '')
                 color: Style.muted; font.family: Style.mono; font.pixelSize: 12
             }
             Row {
@@ -309,7 +308,7 @@ FocusScope {
         TextLink {
             anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
             text: 'editar tema'
-            onClicked: page.app.editTheme(page.session.activeTheme)
+            onClicked: page.app.activeTheme ? page.app.editTheme(page.app.activeTheme.id) : page.app.navigate(2)
         }
     }
 }

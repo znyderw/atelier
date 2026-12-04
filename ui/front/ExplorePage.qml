@@ -157,11 +157,10 @@ FocusScope {
             contentItem: Rectangle { implicitWidth: 4; color: Style.border }
         }
         onContentYChanged: if (contentY + height > contentHeight - 500) page.fetch(false)
-        Justified {
+        CardGrid {
             id: grid
             x: 4; y: 4; width: flick.width - 12
             items: page.items
-            rowHeight: page.selected ? 170 : 200
             accent: Style.cyan
             selectedId: page.selected ? page.selected.id : ''
             badgeFor: function(item) { return item.res }

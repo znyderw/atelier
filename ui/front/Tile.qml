@@ -1,6 +1,6 @@
 import QtQuick
 
-// One wallpaper in the justified grid. Reports the image ratio once it loads.
+// One wallpaper card. The image fills the card and is cropped to fit.
 Item {
     id: tile
     property url source
@@ -12,7 +12,6 @@ Item {
     property color accent: Style.accent
     signal clicked()
     signal rightClicked()
-    signal ratio(real value)
 
     Rectangle {
         anchors.fill: parent; anchors.margins: -4
@@ -29,8 +28,7 @@ Item {
             source: tile.source
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            sourceSize.height: 260
-            onStatusChanged: if (status === Image.Ready && implicitHeight > 0) tile.ratio(implicitWidth / implicitHeight)
+            sourceSize.width: 520
         }
         Rectangle {
             visible: tile.badge !== ''

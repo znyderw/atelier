@@ -30,6 +30,8 @@ ApplicationWindow {
     readonly property string currentId: session ? (session.applied[String(session.monitorIndex)] || '') : ''
     readonly property var currentWallpaper: wallpaperById(currentId)
     readonly property var activeTheme: (session && session.themes.find(t => t.id === session.activeTheme)) || null
+    // Applied wallpaper palettes get internal names (atelier-<hash>); show them plainly.
+    readonly property string activeThemeLabel: !session || !session.activeTheme ? '' : activeTheme ? activeTheme.name : /^atelier-[0-9a-f]+$/.test(session.activeTheme) ? 'paleta gerada' : session.activeTheme
 
     function asset(name) { return !name ? '' : /^(file:|https?:|qrc:|image:)/.test(name) ? name : Qt.resolvedUrl('../assets/' + name) }
     function wallpaperById(id) { return (id && session && session.wallpapers.find(w => w.id === id)) || null }

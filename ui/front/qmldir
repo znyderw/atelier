@@ -1,6 +1,6 @@
 singleton Style 1.0 Style.qml
 Tile 1.0 Tile.qml
-Justified 1.0 Justified.qml
+CardGrid 1.0 CardGrid.qml
 PixelPanel 1.0 PixelPanel.qml
 PixelButton 1.0 PixelButton.qml
 FTab 1.0 FTab.qml
