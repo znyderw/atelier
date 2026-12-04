@@ -79,7 +79,7 @@ FocusScope {
     // ---------- cards ----------
     Flickable {
         id: flick
-        WheelScroll { flick: flick; step: 240 }
+        WheelScroll { flick: flick; step: 380 }
         anchors.left: parent.left; anchors.top: filters.bottom; anchors.topMargin: 22; anchors.bottom: parent.bottom
         width: parent.width - editor.width - 36
         contentWidth: width; contentHeight: cards.implicitHeight + 20
@@ -216,7 +216,7 @@ FocusScope {
         title: 'editor / ' + (page.current === '__new' ? 'nova paleta' : page.editingTheme ? page.editingTheme.name : '—') + (page.session && page.session.dirty ? ' *' : '')
         Flickable {
             id: editorScroll
-            WheelScroll { flick: editorScroll; step: 140 }
+            WheelScroll { flick: editorScroll; step: 220 }
             anchors.fill: parent
             contentHeight: editorColumn.implicitHeight + 32
             clip: true; boundsBehavior: Flickable.StopAtBounds

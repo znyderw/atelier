@@ -263,7 +263,7 @@ Panel {
           // grid
           GridView {
             id: grid
-            WheelScroll { flick: grid; step: grid.cellHeight }
+            WheelScroll { flick: grid; step: grid.cellHeight * 2 }
             width: parent.width + 8; x: -4
             height: Math.min(3, Math.max(1, Math.ceil(count / 3))) * cellHeight
             cellWidth: Math.floor(width / 3)

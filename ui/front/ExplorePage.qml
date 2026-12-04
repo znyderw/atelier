@@ -145,7 +145,7 @@ FocusScope {
     // ---------- grid ----------
     Flickable {
         id: flick
-        WheelScroll { flick: flick; step: 240 }
+        WheelScroll { flick: flick; step: 380 }
         visible: page.source === 'wallhaven'
         anchors.left: parent.left; anchors.top: filters.bottom; anchors.topMargin: 18; anchors.bottom: parent.bottom
         width: parent.width - (page.selected ? details.width + 30 : 0)
@@ -212,7 +212,7 @@ FocusScope {
         Sampler { id: sampler; source: page.selected ? page.selected.thumb : '' }
         Flickable {
             id: detailScroll
-            WheelScroll { flick: detailScroll; step: 140 }
+            WheelScroll { flick: detailScroll; step: 220 }
             anchors.fill: parent; clip: true; boundsBehavior: Flickable.StopAtBounds
             contentHeight: column.implicitHeight + 30
             Column {
