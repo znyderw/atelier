@@ -12,6 +12,7 @@ def main():
     parser.add_argument('--demo',action='store_true')
     parser.add_argument('--enable-desktop',action='store_true',help='Only after approving and installing the versioned bridge')
     parser.add_argument('--monitor',default='')
+    parser.add_argument('--front',action='store_true',help='Interface nova em teste (ui/front)')
     args,qtargs=parser.parse_known_args()
     if args.demo and args.enable_desktop: parser.error('Demo não aceita operações reais.')
     os.environ.setdefault('QT_QUICK_CONTROLS_STYLE','Basic')
@@ -50,7 +51,7 @@ def main():
         backend=Backend(service,images)
         engine.rootContext().setContextProperty('atelierBackend',backend)
     print(f'Python {sys.version.split()[0]} | PySide6 {PySide6.__version__} | Qt {qVersion()} | {app.platformName()}',flush=True)
-    engine.load(QUrl.fromLocalFile(str(Path(__file__).parent/'ui/Main.qml')))
+    engine.load(QUrl.fromLocalFile(str(Path(__file__).parent/('ui/front/Front.qml' if args.front else 'ui/Main.qml'))))
     if not engine.rootObjects(): return 1
     if backend:
         if args.monitor: service.store.update(lambda d:d.update(selectedMonitor=args.monitor))

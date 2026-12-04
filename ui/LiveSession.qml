@@ -15,6 +15,7 @@ QtObject {
     readonly property var original: state.original || ({})
     readonly property var palette: state.palette || ({})
     readonly property bool dirty: !!state.dirty
+    readonly property string sourceTheme: state.sourceTheme || ''
     readonly property int revision: 0
     readonly property string diagnosticText: state.diagnostics || ''
     function call(action,args) { atelierBackend.dispatch(action,JSON.stringify(args || {})) }
@@ -37,4 +38,5 @@ QtObject {
     function importImage(url) { call('import',{path:decodeURIComponent(String(url).replace(/^file:\/\//,''))}) }
     function removeWallpaper(id) { call('remove',{id:id}) }
     function refresh() { call('refresh') }
+    function saveWallhaven(url,monitor) { call('wallhaven',{url:url,monitor:monitor || ''}) }
 }

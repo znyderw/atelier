@@ -26,6 +26,8 @@ QtObject {
     property var original: ({background:'#161e2a',foreground:'#EEEFEE',accent:'#757c96',selection:'#EEEFEE',red:'#988ea5',green:'#a7c4da',yellow:'#cdf5ff',blue:'#757c96',magenta:'#a7a5c6',cyan:'#bfd9fc'})
     property var palette: Object.assign({}, original)
     property bool dirty: false
+    property string sourceTheme: 'default'
+    readonly property string diagnosticText: ''
     readonly property bool busy: false
     readonly property bool desktopEnabled: false
     function setMonitor(index) { monitorIndex=index }
@@ -34,6 +36,8 @@ QtObject {
     function applyPalette() {}
     function renameTheme(item,name) { themes=themes.map(t=>t.id===item.id?Object.assign({},t,{name:name}):t) }
     function importImage(url) {}
+    function saveWallhaven(url,monitor) {}
+    function refresh() {}
     function removeWallpaper(id) {}
     function loadTheme(item) {
         let next=Object.assign({}, original);

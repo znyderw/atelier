@@ -111,9 +111,14 @@ class Service:
                 path=saved.get('monitors',{}).get(monitor,base) if saved.get('base')==base else base
                 current=next((w for w in self.library.wallpapers() if Path(w['path']).resolve()==Path(path).resolve()),{'id':'image:'+digest(path),'path':path})
                 self.apply_policy(current)
+        elif action=='wallhaven':
+            from . import explore
+            with __import__('tempfile').TemporaryDirectory() as temp:
+                key=self.library.import_image(explore.download_wallhaven(args.get('url',''),temp))
+            if args.get('monitor'): self.desktop.apply_wallpaper(self.item(key),args['monitor'])
         elif action=='baseline': atomic_json(self.p.data/'compatibility-baseline.json',self.report)
         else: raise AtelierError('Operação desconhecida: '+action)
-        if action in ('wallpaper','theme','palette','exception','global','restore'):
+        if action in ('wallpaper','theme','palette','exception','global','restore') or (action=='wallhaven' and args.get('monitor')):
             self.report=diagnostics(self.p,self.desktop)
         return self.snapshot()
 

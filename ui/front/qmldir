@@ -1,0 +1,13 @@
+singleton Style 1.0 Style.qml
+Tile 1.0 Tile.qml
+Justified 1.0 Justified.qml
+PixelPanel 1.0 PixelPanel.qml
+PixelButton 1.0 PixelButton.qml
+FTab 1.0 FTab.qml
+TextLink 1.0 TextLink.qml
+Sampler 1.0 Sampler.qml
+PixelMenu 1.0 PixelMenu.qml
+PixelDialog 1.0 PixelDialog.qml
+LibraryPage 1.0 LibraryPage.qml
+ExplorePage 1.0 ExplorePage.qml
+ThemesPage 1.0 ThemesPage.qml
