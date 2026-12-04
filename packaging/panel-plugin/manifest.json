@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.znyderw.atelier",
+  "name": "Atelier",
+  "version": "0.1.0",
+  "author": "znyderw",
+  "description": "Wallpapers do Atelier por categoria, direto da barra (versão de teste)",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Atelier",
+    "description": "Wallpapers do Atelier por categoria",
+    "category": "Appearance",
+    "allowMultiple": false
+  }
+}
