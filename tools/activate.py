@@ -47,7 +47,7 @@ def _activate(root,paths,runner,sleep):
     if has_installed_bridge(paths.plugin) or (plan.get('candidateHash') and digest(paths.plugin)==plan['candidateHash']):
         # The bridge is installed; an unavailable service must not be treated
         # as an uninstalled plugin or cause the migration to run again.
-        runner(['omarchy','plugin','enable','io.github.jholloway12.per-monitor-background'])
+        runner(['omarchy','plugin','enable',paths.active_plugin_id])
         for _ in range(40):
             if desktop.capabilities().get('apply'):
                 return {'alreadyActive':True,'monitors':[m['name'] for m in monitors]}

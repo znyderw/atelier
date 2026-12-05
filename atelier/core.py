@@ -27,6 +27,9 @@ RESERVED = {'default', 'wallpaper-auto', 'wallpaper-palette'}
 
 class AtelierError(RuntimeError): pass
 
+PER_MONITOR_PLUGIN_ID='io.github.jholloway12.per-monitor-background'
+ATELIER_PLUGIN_ID='io.github.znyderw.atelier-background'
+
 class Paths:
     def __init__(self, home=None, stock=None, data=None):
         self.home=Path(home or Path.home())
@@ -36,9 +39,29 @@ class Paths:
         self.current=self.home/'.local/state/omarchy/current'
         self.monitors=self.home/'.local/state/omarchy/background-monitors.json'
         self.helper=self.home/'.local/share/omarchy-wallpaper-engine'
-        self.plugin=self.home/'.config/omarchy/plugins/io.github.jholloway12.per-monitor-background/Background.qml'
+        self.plugins=self.home/'.config/omarchy/plugins'
+        self.shell_json=self.home/'.config/omarchy/shell.json'
         self.data=Path(data or self.home/'.local/share/atelier')
         self.cache=self.home/'.cache/atelier'
+
+    @property
+    def atelier_plugin_dir(self): return self.plugins/ATELIER_PLUGIN_ID
+
+    @property
+    def old_plugin_dir(self): return self.plugins/PER_MONITOR_PLUGIN_ID
+
+    def plugin_enabled(self,plugin_id):
+        try: listed=json.loads(self.shell_json.read_text()).get('plugins',[])
+        except (OSError,ValueError,AttributeError): return False
+        return any((e.get('id') if isinstance(e,dict) else e)==plugin_id for e in listed if isinstance(e,(dict,str)))
+
+    @property
+    def active_plugin_id(self):
+        if self.atelier_plugin_dir.is_dir() and self.plugin_enabled(ATELIER_PLUGIN_ID): return ATELIER_PLUGIN_ID
+        return PER_MONITOR_PLUGIN_ID
+
+    @property
+    def plugin(self): return self.plugins/self.active_plugin_id/'Background.qml'
 
 
 def read_json(path, default=None):
