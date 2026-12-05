@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from atelier.core import *
 from atelier.service import Service
+from atelier.recent import load_recent
 
 class Services(unittest.TestCase):
     def setUp(self):
@@ -143,6 +144,16 @@ class Services(unittest.TestCase):
         self.image(); desktop.apply_wallpaper(self.lib.wallpapers()[0],'DP-1')
         self.assertEqual(len([c for c in calls if c[:3]==['omarchy-shell','background','atelierApply']]),1)
         self.assertFalse(any(c[0]=='linux-wallpaperengine' for c in calls))
+
+    def test_apply_records_recent(self):
+        desktop=Desktop(self.p,self.store,self.fake_run,True); self.image(); item=self.lib.wallpapers()[0]
+        desktop.apply_wallpaper(item,'DP-1'); self.assertEqual(load_recent(self.p),[item['id']])
+        def refuse(argv,**kwargs):
+            if 'atelierApply' in argv: return '{"ok":false,"error":"busy"}'
+            return self.fake_run(argv,**kwargs)
+        self.p.data.joinpath('recent.json').unlink()
+        with self.assertRaises(AtelierError): Desktop(self.p,self.store,refuse,True).apply_wallpaper(item,'DP-1')
+        self.assertEqual(load_recent(self.p),[])
 
     def test_detached_monitor_fails_before_apply(self):
         desktop=Desktop(self.p,self.store,self.fake_run,True); self.image()

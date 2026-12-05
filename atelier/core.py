@@ -402,6 +402,10 @@ class Desktop:
                     if not status: raise AtelierError('A shell desconectou após aceitar o wallpaper; verifique o diagnóstico.')
                     if not status.get('busy'):
                         if status.get('paletteExit',0): raise AtelierError('Wallpaper selecionado, mas a paleta falhou. Consulte os logs.')
+                        try:
+                            from .recent import push_recent
+                            push_recent(self.p,item['id'])
+                        except OSError: pass
                         return response
                     time.sleep(.15)
                 raise AtelierError('Wallpaper selecionado; tempo de espera pela paleta esgotado. Consulte os logs.')
