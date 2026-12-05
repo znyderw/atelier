@@ -14,6 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from atelier.core import AtelierError
+from atelier.renderers import RendererBusy
 from atelier.supervisor import LIVE_AFTER, STOP_GRACE, Supervisor
 
 
@@ -43,8 +44,11 @@ class Pool:
     def __init__(self):
         self.started, self.stopped, self.procs = [], [], {}
         self.fail = None
+        self.busy = False
 
     def start(self, monitor, project):
+        if self.busy:
+            raise RendererBusy('Já existe um renderizador Atelier neste monitor.')
         if self.fail:
             raise AtelierError(self.fail)
         self.started.append((monitor, project))
@@ -152,6 +156,7 @@ class SupervisorTests(unittest.TestCase):
         self.clock.t = 1.0
         self.s.tick()
         self.assertEqual(self.pool.running(), {'DP-1': Path('/p/1')})
+        self.assertAlmostEqual(self.s.tick(), 1.0)
 
     def test_suspend_stops_everything_resume_restarts(self):
         self.query.monitors.append({'id': 1, 'name': 'HDMI-A-1', 'activeWorkspace': {'id': 6}})
@@ -269,12 +274,114 @@ class SupervisorTests(unittest.TestCase):
         self.assertFalse([l for l in lines(self.out) if 'error' in l])
 
     def test_start_failure_reports_error_and_still(self):
-        self.pool.fail = 'Já existe um renderizador Atelier neste monitor.'
+        self.pool.fail = 'Renderizador quebrado.'
         self.want()
         out = lines(self.out)
         self.assertEqual(out[0], {'error': self.pool.fail, 'monitor': 'DP-1'})
         self.assertEqual(out[1], {'monitor': 'DP-1', 'state': 'still', 'still': ''})
+
+    def test_start_failure_retries_with_backoff_then_gives_up(self):
+        self.pool.fail = 'Renderizador quebrado.'
+        self.want()
+        delays = []
+        while (delay := self.s.tick()) is not None:
+            delays.append(round(delay, 3))
+            self.clock.t += delay
+        self.assertEqual(delays, [.5, 1.0, 2.0])
+        self.assertIn('DP-1', self.s.given_up)
+        self.assertEqual(len([l for l in lines(self.out) if 'error' in l]), 1)
+        self.pool.fail = None
+        self.want()
+        self.assertEqual(len(self.pool.started), 1)
+
+    def test_busy_lock_retries_until_free_without_events(self):
+        self.pool.busy = True
+        self.want()
+        self.assertEqual(self.pool.started, [])
+        self.assertAlmostEqual(self.s.tick(), .5)
+        self.clock.t = .5
+        self.s.tick()
+        self.assertAlmostEqual(self.s.tick(), 1.0)
+        self.pool.busy = False
+        self.clock.t = 1.5
+        self.s.tick()
+        self.assertEqual(self.pool.started, [('DP-1', Path('/p/1'))])
+        self.clock.t = 2.5
+        self.s.tick()
+        self.assertEqual(lines(self.out)[-1], {'monitor': 'DP-1', 'state': 'live'})
+        self.assertFalse([l for l in lines(self.out) if 'error' in l])
+        self.assertEqual(self.s.failures.get('DP-1', []), [])
         self.assertIsNone(self.s.tick())
+
+    def test_busy_lock_reports_once_after_ten_seconds(self):
+        self.pool.busy = True
+        self.want()
+        errors_at = []
+        while (delay := self.s.tick()) is not None:
+            self.assertLessEqual(delay, 5.0)
+            self.clock.t += delay
+            before = len([l for l in lines(self.out) if 'error' in l])
+            self.s.tick()
+            if len([l for l in lines(self.out) if 'error' in l]) > before:
+                errors_at.append(self.clock.t)
+        self.assertEqual(len(errors_at), 1)
+        self.assertGreaterEqual(errors_at[0], 10.0)
+        self.assertNotIn('DP-1', self.s.given_up)
+        self.pool.busy = False
+        self.s.handle_events(['openwindow'])
+        self.clock.t += .3
+        self.s.tick()
+        self.assertEqual(len(self.pool.started), 1)
+
+    def test_crash_then_failed_restart_counts_once(self):
+        self.want()
+        self.pool.fail = 'Renderizador quebrado.'
+        self.clock.t = 1.0
+        self.s.handle_exit('DP-1')
+        self.assertEqual(self.s.failures['DP-1'], [1.0])
+
+    def test_crash_reports_still_before_restart(self):
+        self.want()
+        self.clock.t = 1.0
+        self.s.tick()
+        self.s.handle_exit('DP-1')
+        self.assertEqual(lines(self.out)[-1], {'monitor': 'DP-1', 'state': 'still', 'still': ''})
+        self.assertEqual(len(self.pool.started), 2)
+
+    def test_query_failure_while_suspended_stops_everything(self):
+        self.want()
+        self.query.fail = True
+        self.s.handle_line('{"cmd":"suspend"}')
+        self.s.tick()
+        self.assertEqual(lines(self.out)[-1], {'monitor': 'DP-1', 'state': 'still', 'still': ''})
+        self.clock.t = STOP_GRACE
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, ['DP-1'])
+
+    def test_query_failure_at_hold_deadline_retries(self):
+        self.want()
+        self.clock.t = 2.0
+        self.query.clients = [WINDOW]
+        self.s.handle_events(['openwindow'])
+        self.clock.t = 2.3
+        self.s.tick()
+        self.query.fail = True
+        self.clock.t = 7.3
+        self.assertAlmostEqual(self.s.tick(), 1.0)
+        self.assertEqual(self.pool.stopped, [])
+        self.query.fail = False
+        self.clock.t = 8.3
+        self.s.tick()
+        self.assertEqual(lines(self.out)[-1], {'monitor': 'DP-1', 'state': 'still', 'still': ''})
+
+    def test_unchanged_want_resends_live(self):
+        self.want()
+        self.clock.t = 1.0
+        self.s.tick()
+        count = len(lines(self.out))
+        self.want()
+        self.assertEqual(lines(self.out)[count:], [{'monitor': 'DP-1', 'state': 'live'}])
+        self.assertEqual(len(self.pool.started), 1)
 
     def test_hyprland_reconnect_backs_off(self):
         runtime = Path(self.tmp.name) / 'run'
@@ -396,6 +503,18 @@ class SupervisorProcessTests(unittest.TestCase):
         while self.alive(pid) and time.monotonic() < deadline:
             time.sleep(.05)
         return not self.alive(pid)
+
+    def test_configuration_error_is_a_json_line(self):
+        assets = self.project.parents[3] / 'common/wallpaper_engine/assets'
+        assets.rmdir()
+        self.proc = subprocess.Popen([sys.executable, str(ROOT / 'packaging/scene_supervisor.py')],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, env=self.env, text=True)
+        out, err = self.proc.communicate(timeout=8)
+        self.assertEqual(self.proc.returncode, 1)
+        self.assertEqual([json.loads(l) for l in out.splitlines()],
+                         [{'error': 'Assets do Wallpaper Engine não encontrados.'}])
+        self.assertIn('Assets do Wallpaper Engine não encontrados.', err)
 
     def test_renderer_dies_when_supervisor_is_killed(self):
         self.launch_with_want()

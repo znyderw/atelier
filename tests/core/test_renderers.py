@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from atelier.core import AtelierError
-from atelier.renderers import RendererPool, renderer_command
+from atelier.renderers import RendererBusy, RendererPool, renderer_command
 
 
 class RendererTests(unittest.TestCase):
@@ -58,6 +58,14 @@ class RendererTests(unittest.TestCase):
         pool.start('DP-1', self.root / '9')
         with self.assertRaisesRegex(AtelierError, 'Já existe um renderizador Atelier neste monitor.'):
             RendererPool(pool.executable, self.root, self.logdir, self.lockdir).start('DP-1', self.root / '9')
+
+    def test_busy_lock_raises_renderer_busy(self):
+        pool = self.pool()
+        pool.start('DP-1', self.root / '9')
+        other = RendererPool(pool.executable, self.root, self.logdir, self.lockdir)
+        with self.assertRaises(RendererBusy) as caught:
+            other.start('DP-1', self.root / '9')
+        self.assertIsInstance(caught.exception, AtelierError)
 
     def test_pidfd_readable_when_child_exits(self):
         pool = self.pool('#!/bin/sh\nexit 3\n')

@@ -17,6 +17,7 @@ import time
 from atelier.core import AtelierError, Paths, workshop_items
 from atelier.hypr_events import connect, split_events
 from atelier.playback_policy import occupied, reap_stale
+from atelier.renderers import RendererBusy
 from atelier.scene_rules import DEBOUNCE_SECONDS, decide
 from atelier.stills import still_for
 
@@ -26,6 +27,9 @@ MAX_RESTARTS = 3
 RESTART_WINDOW = 60.0
 RECONNECT_FIRST = 1.0
 RECONNECT_MAX = 30.0
+RETRY_FIRST = 0.5          # failed or busy start: re-evaluate after this...
+RETRY_MAX = 5.0            # ...doubling up to this
+BUSY_REPORT_AFTER = 10.0   # a lock still busy after this is reported once
 BUFFER_LIMIT = 64 * 1024
 MONITOR = re.compile(r'[A-Za-z0-9_.:-]+')
 QUERY_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError)
@@ -55,6 +59,8 @@ class Supervisor:
         self.live_at = {}           # monitor -> 'live' report deadline
         self.failures = {}          # monitor -> recent failure times
         self.given_up = set()
+        self.retry = {}             # monitor -> (since, next delay, reported)
+        self._query_backoff = RECONNECT_FIRST
         self.sock = None
         self._sockbuf = b''
         self._env = None
@@ -110,14 +116,20 @@ class Supervisor:
                 return self._error('Monitor inválido.')
             if not isinstance(project, str):
                 return self._error('Projeto inválido.', monitor)
+            resolved = ''
             if project:
                 resolved = str(Path(project).resolve()) if os.path.isabs(project) else ''
                 if not resolved or not self._known(resolved):
                     return self._error('Projeto fora do Workshop.', monitor)
+                if (self.wants.get(monitor) == resolved and monitor not in self.stop_at
+                        and monitor not in self.live_at
+                        and self.pool.running().get(monitor) == Path(resolved)):
+                    self._emit({'monitor': monitor, 'state': 'live'})  # the shell forgot it
                 self.wants[monitor] = resolved
             else:
                 self.wants.pop(monitor, None)
             self.failures.pop(monitor, None)
+            self.retry.pop(monitor, None)
             self.given_up.discard(monitor)
         elif cmd in ('suspend', 'resume'):
             self.suspended = cmd == 'suspend'
@@ -139,7 +151,14 @@ class Supervisor:
             monitors, clients = self.query('monitors'), self.query('clients')
             present = {m['name']: occupied(m['name'], monitors, clients) for m in monitors}
         except QUERY_ERRORS:
-            return  # keep the current state
+            if self.suspended:  # suspend needs no snapshot: stop everything
+                self.live = frozenset()
+                self._apply(frozenset(), set(self.pool.running()), now)
+            else:  # keep the current state and try again later
+                self._schedule(now + self._query_backoff)
+                self._query_backoff = min(self._query_backoff * 2, RECONNECT_MAX)
+            return
+        self._query_backoff = RECONNECT_FIRST
         wants = {m: p for m, p in self.wants.items() if m not in self.given_up}
         decision = decide(now, wants, present, self.covered_since, self.live, self.suspended)
         self.live, self.covered_since = decision.live, decision.covered_since
@@ -147,6 +166,8 @@ class Supervisor:
         self._apply(decision.live, present, now)
 
     def _apply(self, target, present, now):
+        for monitor in self.retry.keys() - target:
+            del self.retry[monitor]
         for monitor, project in self.pool.running().items():
             want = Path(self.wants[monitor]) if self.wants.get(monitor) else None
             if monitor in target and want == project:
@@ -165,15 +186,33 @@ class Supervisor:
         for monitor in sorted(target - self.pool.running().keys()):
             self._start(monitor, now)
 
-    def _start(self, monitor, now):
+    def _start(self, monitor, now, counted=False):
+        """Start a renderer; on failure retry on a backoff, never on a poll.
+
+        A busy lock (an old owner still exiting) is not a failure: it is retried
+        quietly and reported once if it is still busy after BUSY_REPORT_AFTER.
+        `counted`: the caller already counted this failure (a crash).
+        """
         project = Path(self.wants[monitor])
         try:
             self.pool.start(monitor, project)
         except AtelierError as exc:
-            self._error(str(exc), monitor)
-            self._still(monitor, project)
-            self._failed(monitor, now)
+            since, delay, reported = self.retry.get(monitor, (now, RETRY_FIRST, False))
+            if isinstance(exc, RendererBusy):
+                again = now - since < BUSY_REPORT_AFTER
+                report = not again and not reported
+            else:
+                report = not reported
+                again = counted or not self._failed(monitor, now)
+            if report:
+                self._error(str(exc), monitor)
+            if monitor not in self.retry and not counted:
+                self._still(monitor, project)
+            self.retry[monitor] = (since, min(delay * 2, RETRY_MAX), reported or report)
+            if again:
+                self._schedule(now + delay)
             return
+        self.retry.pop(monitor, None)
         self.live_at[monitor] = now + LIVE_AFTER
 
     def _failed(self, monitor, now):
@@ -211,7 +250,8 @@ class Supervisor:
             self._error('O renderizador deste monitor parou repetidamente.', monitor)
             self._still(monitor, project)
         else:
-            self._start(monitor, now)
+            self._still(monitor, project)  # the panel shows the photo meanwhile
+            self._start(monitor, now, counted=True)
 
     # -- Hyprland socket ------------------------------------------------
     def connect_events(self, env):

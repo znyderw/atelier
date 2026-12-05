@@ -20,6 +20,10 @@ def renderer_command(renderer, assets, screen, project):
             '--screen-root', screen, '--bg', str(project)]
 
 
+class RendererBusy(AtelierError):
+    """Another owner holds the monitor's lock (e.g. a renderer still exiting)."""
+
+
 class RendererPool:
     def __init__(self, executable, assets, logdir, lockdir):
         self.executable = str(executable)
@@ -43,7 +47,7 @@ class RendererPool:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise AtelierError('Já existe um renderizador Atelier neste monitor.')
+                raise RendererBusy('Já existe um renderizador Atelier neste monitor.') from None
             reap_stale(self.executable, monitor)
             command = renderer_command(self.executable, self.assets, monitor, project)
             with (self.logdir / f'{monitor}.log').open('ab', buffering=0) as log:

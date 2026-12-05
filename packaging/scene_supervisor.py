@@ -3,6 +3,7 @@
 
 One process for every monitor; JSON lines on stdin/stdout (see atelier.supervisor).
 """
+import json
 import os
 from pathlib import Path
 import shutil
@@ -34,6 +35,10 @@ def main():
 if __name__ == '__main__':
     try:
         raise SystemExit(main())
+    except AtelierError as exc:  # configuration: tell the shell, which notifies once
+        print(json.dumps({'error': str(exc)}, ensure_ascii=False), flush=True)
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1)
     except Exception as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(1)
