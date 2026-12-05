@@ -397,3 +397,16 @@ class WeightSnapshot(unittest.TestCase):
         with patch('atelier.service.write_index') as w:
             svc.dispatch('favorite',{'id':'x'}); svc._reindex_thread.join(5)
         w.assert_called_once_with(self.p)
+
+    def test_reindex_coalesces_and_reruns(self):
+        import threading
+        self.image(); svc=Service(self.p); started=threading.Event(); gate=threading.Event(); calls=[]
+        def fake(paths):
+            calls.append(1)
+            if len(calls)==1: started.set(); gate.wait(5)
+        with patch('atelier.service.write_index',fake):
+            svc._reindex_later(); self.assertTrue(started.wait(5))
+            svc._reindex_later(); svc._reindex_later(); gate.set(); svc._reindex_thread.join(5)
+            self.assertEqual(len(calls),2)
+            svc._reindex_later(); svc._reindex_thread.join(5)
+            self.assertEqual(len(calls),3)

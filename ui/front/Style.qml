@@ -44,6 +44,6 @@ QtObject {
         var w = item.weight
         if (!w) return item.kind === 'Estático' ? '' : 'peso: ainda não medido — aplique para medir'
         var m = /^\d{4}-(\d{2})-(\d{2})/.exec(w.measured || '')
-        return 'peso: ' + w.level + ' · ' + w.vram_mib + ' MiB de vídeo · ' + Math.round(w.cpu_pct) + '% de CPU' + (m ? ' · medido em ' + m[2] + '/' + m[1] : '')
+        return 'peso: ' + w.level + ' · ' + (w.vram_mib !== undefined ? w.vram_mib + ' MiB de vídeo' : '? MiB de vídeo') + ' · ' + (w.cpu_pct !== undefined ? Math.round(w.cpu_pct) + '%' : '?') + ' de CPU' + (m ? ' · medido em ' + m[2] + '/' + m[1] : '')
     }
 }

@@ -15,12 +15,13 @@ class Service:
         self.desktop=desktop or Desktop(self.p,self.store)
         self.palette={}; self.original={}; self.source_theme='default'
         self.report={}; self.last_error=''
-        self._reindex_lock=threading.Lock(); self._reindex_thread=None; self._reindex_again=False
+        self._reindex_lock=threading.Lock(); self._reindex_thread=None; self._reindex_again=False; self._reindex_running=False
 
     def _reindex_later(self):
         with self._reindex_lock:
-            if self._reindex_thread and self._reindex_thread.is_alive():
+            if self._reindex_running:
                 self._reindex_again=True; return
+            self._reindex_running=True
             self._reindex_thread=threading.Thread(target=self._reindex_run,daemon=True)
             self._reindex_thread.start()
 
@@ -34,7 +35,7 @@ class Service:
                 except OSError: pass
             with self._reindex_lock:
                 if not self._reindex_again:
-                    return
+                    self._reindex_running=False; return
                 self._reindex_again=False
 
     def refresh(self):
