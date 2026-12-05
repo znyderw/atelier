@@ -33,3 +33,20 @@ function stillVisible(desiredProject, entry) {
 function escapeMarkup(text) {
   return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
+
+// Supervisor respawn: 2 s doubling to 60 s; a run of 30 s or more resets it.
+// `notify` is true once, on the third fast exit in a row.
+var RESTART_FIRST_MS = 2000
+var RESTART_MAX_MS = 60000
+var STABLE_RUN_MS = 30000
+var FAST_EXITS_NOTIFY = 3
+
+function restartBackoff(previous, uptimeMs) {
+  var p = previous || { delay: 0, fastExits: 0, notified: false }
+  if (uptimeMs >= STABLE_RUN_MS)
+    return { delay: RESTART_FIRST_MS, fastExits: 0, notified: false, notify: false }
+  var fastExits = p.fastExits + 1
+  var notify = !p.notified && fastExits >= FAST_EXITS_NOTIFY
+  return { delay: p.delay ? Math.min(p.delay * 2, RESTART_MAX_MS) : RESTART_FIRST_MS,
+           fastExits: fastExits, notified: p.notified || notify, notify: notify }
+}

@@ -15,4 +15,14 @@ TestCase {
         verify(Scenes.stillVisible("/p/1", undefined)); verify(Scenes.stillVisible("/p/1", {state:"still"}))
         verify(!Scenes.stillVisible("/p/1", {state:"live"})); verify(!Scenes.stillVisible("", {state:"still"})) }
     function test_escape_markup() { compare(Scenes.escapeMarkup("a<b>&c"), "a&lt;b&gt;&amp;c"); compare(Scenes.escapeMarkup("<i>x</i>"), "&lt;i&gt;x&lt;/i&gt;") }
+    function test_restart_backoff_doubles_to_cap() {
+        var s = Scenes.restartBackoff(undefined, 100); compare(s.delay, 2000); compare(s.fastExits, 1); verify(!s.notify)
+        s = Scenes.restartBackoff(s, 100); compare(s.delay, 4000); verify(!s.notify)
+        s = Scenes.restartBackoff(s, 100); compare(s.delay, 8000); compare(s.fastExits, 3); verify(s.notify)
+        for (var i = 0; i < 6; i++) { s = Scenes.restartBackoff(s, 100); verify(!s.notify) }
+        compare(s.delay, 60000) }
+    function test_restart_backoff_resets_after_stable_run() {
+        var s = Scenes.restartBackoff(undefined, 100); s = Scenes.restartBackoff(s, 100); s = Scenes.restartBackoff(s, 100)
+        s = Scenes.restartBackoff(s, 30000); compare(s.delay, 2000); compare(s.fastExits, 0); verify(!s.notify); verify(!s.notified)
+        s = Scenes.restartBackoff(s, 100); s = Scenes.restartBackoff(s, 100); s = Scenes.restartBackoff(s, 100); verify(s.notify) }
 }

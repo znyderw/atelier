@@ -50,6 +50,9 @@ Item {
   property var sceneState: ({})
   property var wanted: ({})
   property var errorNotified: ({})
+  // Respawn backoff (Scenes.restartBackoff); no fixed-interval retry.
+  property var supervisorBackoff: undefined
+  property double supervisorStartedAt: 0
 
   function supervisorSend(line) {
     if (supervisor.running) supervisor.write(line)
@@ -57,11 +60,13 @@ Item {
 
   function setWant(monitor, project) {
     project = String(project || "")
+    var changed = String(wanted[monitor] || "") !== project
     var w = Object.assign({}, wanted)
     if (project) w[monitor] = project
     else delete w[monitor]
     wanted = w
-    forgetMonitor(monitor)
+    // Same project: keep the state; the supervisor re-sends "live" if it runs.
+    if (changed) forgetMonitor(monitor)
     supervisorSend(Scenes.wantLine(monitor, project))
   }
 
@@ -75,8 +80,9 @@ Item {
   }
 
   function flushSupervisor() {
-    for (var m in wanted) supervisor.write(Scenes.wantLine(m, wanted[m]))
+    // Suspend first, so a replayed want never starts a renderer during a game.
     if (engineSuspended) supervisor.write(Scenes.controlLine("suspend"))
+    for (var m in wanted) supervisor.write(Scenes.wantLine(m, wanted[m]))
   }
 
   function onSupervisorLine(data) {
@@ -105,19 +111,31 @@ Item {
 
   Process {
     id: supervisor
-    command: ["python3", root.sceneSupervisor]
+    command: ["/usr/bin/python3", root.sceneSupervisor]
     stdinEnabled: true
     running: true
     stdout: SplitParser { onRead: function(data) { root.onSupervisorLine(data) } }
     onRunningChanged: {
-      if (running) root.flushSupervisor()
-      else {
-        // Its renderers died with it: show the static images again.
-        root.sceneState = ({})
-        root.errorNotified = ({})
-        supervisorRestart.restart()
-      }
+      if (running) {
+        root.supervisorStartedAt = Date.now()
+        root.flushSupervisor()
+      } else root.supervisorExited()
     }
+  }
+
+  function supervisorExited() {
+    // Its renderers died with it: show the static images again. A global
+    // error (no monitor) stays notified until a run lasts, so a broken
+    // configuration notifies once instead of on every respawn.
+    var b = Scenes.restartBackoff(supervisorBackoff, Date.now() - supervisorStartedAt)
+    supervisorBackoff = b
+    sceneState = ({})
+    errorNotified = b.fastExits > 0 && errorNotified[""] ? { "": true } : ({})
+    if (b.notify && !errorNotified[""])
+      Quickshell.execDetached(["notify-send", "Wallpaper Engine", Scenes.escapeMarkup(
+        "O supervisor das cenas parou várias vezes seguidas. Tentando de novo com intervalos maiores.")])
+    supervisorRestart.interval = b.delay
+    supervisorRestart.restart()
   }
 
   Timer {
@@ -133,7 +151,7 @@ Item {
     running: root.pendingPalette !== ""
     onTriggered: {
       if (paletteProc.running) return
-      paletteProc.command = ["python3", root.engineHelper, "palette", root.pendingPalette]
+      paletteProc.command = ["/usr/bin/python3", root.engineHelper, "palette", root.pendingPalette]
       root.pendingPalette = ""
       paletteProc.running = true
     }
@@ -287,7 +305,7 @@ Item {
   function openSelector(screenName) {
     if (bgSwitchProc.running) return
     selectorScreen = screenName
-    bgSwitchProc.command = ["python3", engineHelper, "pick", monitorBackground(screenName) || currentBackground]
+    bgSwitchProc.command = ["/usr/bin/python3", engineHelper, "pick", monitorBackground(screenName) || currentBackground]
     bgSwitchProc.running = true
   }
 
