@@ -97,7 +97,7 @@ Item {
       en2[key] = true
       errorNotified = en2
       Quickshell.execDetached(["notify-send", "Wallpaper Engine",
-        (r.monitor ? "O wallpaper não pôde ser reproduzido em " + r.monitor + ": " : "Erro no Wallpaper Engine: ") + r.message])
+        (r.monitor ? "O wallpaper não pôde ser reproduzido em " + Scenes.escapeMarkup(r.monitor) + ": " : "Erro no Wallpaper Engine: ") + Scenes.escapeMarkup(r.message)])
     }
   }
 
@@ -111,7 +111,12 @@ Item {
     stdout: SplitParser { onRead: function(data) { root.onSupervisorLine(data) } }
     onRunningChanged: {
       if (running) root.flushSupervisor()
-      else supervisorRestart.restart()
+      else {
+        // Its renderers died with it: show the static images again.
+        root.sceneState = ({})
+        root.errorNotified = ({})
+        supervisorRestart.restart()
+      }
     }
   }
 
@@ -202,6 +207,9 @@ Item {
     monitorBackgroundsBase = ""
     monitorBackgrounds = {}
     monitorBackgroundsFile.setText("{}\n")
+    // Also covers monitors without a panel (disconnected): drop their wants.
+    for (var m in wanted) supervisorSend(Scenes.wantLine(m, ""))
+    wanted = ({})
   }
 
   onCurrentBackgroundChanged: clearStaleMonitorBackgrounds()
@@ -457,7 +465,7 @@ Item {
 
       WlrLayershell.namespace: "omarchy-background"
       // Keep the transparent click target above the renderer's background surface.
-      WlrLayershell.layer: panel.live ? WlrLayer.Bottom : WlrLayer.Background
+      WlrLayershell.layer: panel.desiredProject ? WlrLayer.Bottom : WlrLayer.Background
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
@@ -590,7 +598,7 @@ Item {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: false
-        visible: source !== "" && Scenes.stillVisible(panel.desiredProject, panel.sceneEntry)
+        visible: !!(panel.sceneEntry && panel.sceneEntry.still) && Scenes.stillVisible(panel.desiredProject, panel.sceneEntry)
       }
 
       } // Static images are hidden while this monitor has a live wallpaper.
@@ -598,7 +606,7 @@ Item {
       readonly property string desiredProject: root.monitorBackgroundsBase === root.currentBackground
         ? String(root.engineProjects[modelData.name] || "") : ""
       onDesiredProjectChanged: root.setWant(modelData.name, desiredProject)
-      Component.onCompleted: if (desiredProject) root.setWant(modelData.name, desiredProject)
+      Component.onCompleted: root.setWant(modelData.name, desiredProject)
 
       Connections {
         target: root

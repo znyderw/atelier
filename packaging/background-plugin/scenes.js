@@ -28,3 +28,8 @@ function parseLine(text) {
 function stillVisible(desiredProject, entry) {
   return !!desiredProject && !(entry && entry.state === "live")
 }
+
+// Notification bodies are rendered as Pango markup by the daemon.
+function escapeMarkup(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}

@@ -14,4 +14,5 @@ TestCase {
     function test_still_visible() {
         verify(Scenes.stillVisible("/p/1", undefined)); verify(Scenes.stillVisible("/p/1", {state:"still"}))
         verify(!Scenes.stillVisible("/p/1", {state:"live"})); verify(!Scenes.stillVisible("", {state:"still"})) }
+    function test_escape_markup() { compare(Scenes.escapeMarkup("a<b>&c"), "a&lt;b&gt;&amp;c"); compare(Scenes.escapeMarkup("<i>x</i>"), "&lt;i&gt;x&lt;/i&gt;") }
 }
