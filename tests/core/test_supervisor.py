@@ -1,3 +1,4 @@
+import fcntl
 import io
 import json
 import os
@@ -241,6 +242,24 @@ class SupervisorTests(unittest.TestCase):
         self.want()
         self.assertEqual(len(self.pool.started), 5)
 
+    def test_exit_on_unplug_is_not_a_failure(self):
+        self.want()
+        self.query.monitors = []
+        for i in range(5):
+            self.clock.t = .1 + i * .01
+            self.s.handle_exit('DP-1')
+        self.assertEqual(len(self.pool.started), 1)
+        self.assertFalse([l for l in lines(self.out) if 'error' in l])
+        self.s.handle_events(['monitorremoved'])
+        self.clock.t = 1
+        self.s.tick()
+        self.query.monitors = [{'id': 0, 'name': 'DP-1', 'activeWorkspace': {'id': 1}}]
+        self.s.handle_events(['monitoradded'])
+        self.clock.t = 2
+        self.s.tick()
+        self.assertEqual(len(self.pool.started), 2)
+        self.assertNotIn('DP-1', self.s.given_up)
+
     def test_crashes_spread_over_time_keep_restarting(self):
         self.want()
         for i in range(6):
@@ -298,8 +317,12 @@ class SupervisorProcessTests(unittest.TestCase):
         (steam / 'common/wallpaper_engine/assets').mkdir(parents=True)
         bin_dir.mkdir()
         write_exec(bin_dir / 'hyprctl', '#!/bin/sh\nif [ "$2" = monitors ]; then\n'
-                   'echo \'[{"id":0,"name":"DP-1","activeWorkspace":{"id":1}}]\'\n'
+                   'echo \'[{"id":0,"name":"DP-1","activeWorkspace":{"id":1}},'
+                   '{"id":1,"name":"HDMI-A-1","activeWorkspace":{"id":6}}]\'\n'
                    'else echo "[]"; fi\n')
+        self.lockdir = home / '.local/state/atelier/renderers'
+        self.renderer = None
+        self.orphans = []
         self.pidfile = root / 'renderer.pid'
         write_exec(bin_dir / 'fake-wpe', f'#!{sys.executable}\nimport os, time\n'
                    f'open({str(self.pidfile)!r}, "w").write(str(os.getpid()))\ntime.sleep(60)\n')
@@ -311,26 +334,44 @@ class SupervisorProcessTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(home), PATH=f'{bin_dir}:{os.environ["PATH"]}',
                         XDG_RUNTIME_DIR=str(runtime), HYPRLAND_INSTANCE_SIGNATURE='sig',
                         ATELIER_RENDERER=str(bin_dir / 'fake-wpe'))
+        self.addCleanup(self.cleanup)
+
+    def launch(self):
         self.proc = subprocess.Popen([sys.executable, str(ROOT / 'packaging/scene_supervisor.py')],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      env=self.env, text=True)
-        self.addCleanup(self.cleanup)
+
+    def launch_with_want(self):
+        self.launch()
         self.proc.stdin.write(json.dumps({'cmd': 'want', 'monitor': 'DP-1',
                                           'project': str(self.project)}) + '\n')
         self.proc.stdin.flush()
         self.renderer = self.wait_renderer()
 
     def cleanup(self):
-        if self.proc.poll() is None:
-            self.proc.kill()
-            self.proc.wait()
-        for stream in (self.proc.stdin, self.proc.stdout):
-            try:
-                stream.close()
-            except OSError:
-                pass
-        if self.pidfile.exists() and self.alive(self.renderer):
+        proc = getattr(self, 'proc', None)
+        if proc is not None:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            for stream in (proc.stdin, proc.stdout):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+        if self.renderer and self.alive(self.renderer):
             os.kill(self.renderer, 9)
+        for orphan in self.orphans:
+            if orphan.poll() is None:
+                orphan.kill()
+                orphan.wait()
+
+    def orphan(self, screen):
+        # argv[0] has the renderer's basename, as a renderer left by a dead supervisor.
+        proc = subprocess.Popen(['bash', '-c', 'exec -a fake-wpe "$0" -c "$1" --screen-root "$2"',
+                                 sys.executable, 'import time; time.sleep(60)', screen])
+        self.orphans.append(proc)
+        return proc
 
     def wait_renderer(self):
         deadline = time.monotonic() + 8
@@ -357,20 +398,40 @@ class SupervisorProcessTests(unittest.TestCase):
         return not self.alive(pid)
 
     def test_renderer_dies_when_supervisor_is_killed(self):
+        self.launch_with_want()
         self.proc.kill()
         self.proc.wait()
         self.assertTrue(self.wait_gone(self.renderer))
 
     def test_closing_stdin_exits_cleanly(self):
+        self.launch_with_want()
         self.assertEqual(json.loads(self.proc.stdout.readline()), {'monitor': 'DP-1', 'state': 'live'})
         self.proc.stdin.close()
         self.assertEqual(self.proc.wait(timeout=8), 0)
         self.assertTrue(self.wait_gone(self.renderer, timeout=1))
 
     def test_sigterm_exits_cleanly(self):
+        self.launch_with_want()
         self.proc.terminate()
         self.assertEqual(self.proc.wait(timeout=8), 0)
         self.assertTrue(self.wait_gone(self.renderer, timeout=1))
+
+    def test_startup_reaps_orphans_on_free_monitors_only(self):
+        free, owned = self.orphan('DP-1'), self.orphan('HDMI-A-1')
+        self.lockdir.mkdir(parents=True)
+        with (self.lockdir / 'HDMI-A-1.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # another owner (old bridge)
+            deadline = time.monotonic() + 5
+            while not all(Path(f'/proc/{p.pid}/cmdline').read_bytes().startswith(b'fake-wpe')
+                          for p in (free, owned)):
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.05)
+            self.launch()
+            self.proc.stdin.write('{"cmd":"status"}\n')
+            self.proc.stdin.flush()
+            self.assertIn('status', json.loads(self.proc.stdout.readline()))  # reaping is done
+            self.assertEqual(free.wait(timeout=3), -15)
+            self.assertIsNone(owned.poll())
 
 
 if __name__ == '__main__':

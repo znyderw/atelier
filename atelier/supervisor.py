@@ -198,6 +198,15 @@ class Supervisor:
         if not self.wants.get(monitor) or Path(self.wants[monitor]) != project:
             return
         now = self.clock()
+        try:  # the renderer exits when its output is unplugged: not a crash
+            present = any(m.get('name') == monitor for m in self.query('monitors'))
+        except QUERY_ERRORS + (AttributeError,):
+            present = True
+        if not present:
+            self.live = self.live - {monitor}
+            self._still(monitor, project)
+            self._schedule(now)
+            return
         if self._failed(monitor, now):
             self._error('O renderizador deste monitor parou repetidamente.', monitor)
             self._still(monitor, project)
