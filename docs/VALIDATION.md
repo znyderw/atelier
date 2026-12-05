@@ -227,3 +227,17 @@ do Hyprland o `hyprctl dispatch` usa Lua (`hl.dsp.*`), não a sintaxe antiga.
 - Monitor desconectado e reconectado (cena para na hora e volta).
 - Baseline do diagnóstico: depois dessas conferências, `python tools/diagnose.py --baseline`
   (não rodei: a validação completa ainda não terminou).
+
+## Etapa 3 — 2026-12-05
+
+Branch `etapa-3`, medido no desktop do Pedro (i3-9100F, GTX 1650 4 GB, driver 615.78).
+
+- Suítes: core 218 OK, QML 59 passed, Qt 4 OK.
+- Painel instalado em `~/.config/omarchy/plugins/io.github.znyderw.atelier/` (backup da versão anterior em `~/.local/share/atelier/backups/panel-plugin-20261205T153059/`); `omarchy restart shell`; supervisor novo ativo (`engine: supervisor`).
+- `atelier-cli reindex` com cache de miniaturas frio: 198 itens em 20,9 s (smartcrop em paralelo). Com cache pronto, `atelier-cli apply` leva ~19,5 s no total, quase todo na espera da paleta da shell.
+- Peso da cena 1504316159 (Black And White Landscape With Fog): `weights.json` = 638 MiB, 1,2% de CPU, 6 amostras. `nvidia-smi -q -d PIDS` no mesmo PID: 638 MiB (diferença 0%). CPU conferida por `/proc/<pid>/stat` em 10 s: 1,2%. Nível: médio.
+- Depois da janela de 30 s: 0 processos `nvidia-smi` filhos do supervisor em 60 s (amostrado a cada 0,1 s) e 0 ticks de CPU do supervisor em 60 s.
+- Cena coberta: renderer encerrado após o HOLD (0 renderers 8 s depois de voltar ao workspace com janela).
+- Recentes: aplicar pelo `atelier-cli` grava `recent.json` e o item vai para o topo do índice (`recent: 0`, com o selo de peso).
+- Busca: "medieval" encontra os itens com a tag `Medieval`.
+- Pendente com o Pedro (visual): painel (abas, `Tab`, busca, `r`, selo), app (selo nos cards, linha de peso, "esconder pesados") e o tempo de abertura do painel.
