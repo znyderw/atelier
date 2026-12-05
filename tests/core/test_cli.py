@@ -60,6 +60,18 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.desk.applied, [(wid, 'DP-1')])
         self.assertTrue(index_path(self.p).exists())
 
+    def test_apply_survives_index_failure(self):
+        self.local('a'); wid = self.ids()['a']
+        with mock.patch('atelier.cli.write_index', side_effect=OSError('disco cheio')):
+            code, _, err = self.run_cli('apply', wid)
+        self.assertEqual(code, 0); self.assertEqual(self.desk.applied, [(wid, 'DP-1')])
+        self.assertIn('Aviso', err); self.assertNotIn('Traceback', err); self.assertEqual(len(err.strip().splitlines()), 1)
+
+    def test_unexpected_error_is_one_line(self):
+        with mock.patch('atelier.cli.Library', side_effect=RuntimeError('boom')):
+            code, _, err = self.run_cli('random')
+        self.assertEqual(code, 1); self.assertNotIn('Traceback', err); self.assertEqual(len(err.strip().splitlines()), 1)
+
     def test_apply_unknown_id_fails_cleanly(self):
         code, _, err = self.run_cli('apply', 'nope')
         self.assertEqual(code, 1); self.assertIn('Wallpaper não encontrado', err); self.assertNotIn('Traceback', err)

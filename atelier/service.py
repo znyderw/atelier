@@ -147,7 +147,7 @@ class Service:
         else: raise AtelierError('Operação desconhecida: '+action)
         if action in ('wallpaper','theme','palette','exception','global','restore') or (action=='wallhaven' and args.get('monitor')):
             self.report=diagnostics(self.p,self.desktop)
-        if action in ('favorite','import','remove','wallhaven'): self._reindex_later()
+        if action in ('wallpaper','favorite','import','remove','wallhaven'): self._reindex_later()
         return self.snapshot()
 
     def apply_policy(self,item):

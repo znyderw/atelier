@@ -483,6 +483,38 @@ class SamplingTests(unittest.TestCase):
         self.assertEqual(len(self.sampler.measured), 6)
         self.assertIsNone(self.s.tick())
 
+    def test_first_interval_cpu_ignored(self):
+        # ticks: +5 s is the baseline; the startup interval (huge) must not count
+        self.sampler.ticks=lambda pids:{5:10_000,10:10_050}.get(int(self.clock.t),10_050+int(self.clock.t))
+        self.want()
+        self.run_to(35)
+        rec=self.sampler.store.records
+        self.assertEqual(len(rec),1); self.assertEqual(rec[0][3],6)
+        self.assertLess(rec[0][2],200)  # not the 10_000-tick startup spike
+
+    def test_baseline_failure_at_first_sample_retaken_next(self):
+        calls=[]
+        orig=self.sampler.ticks
+        def ticks(pids):
+            calls.append(self.clock.t)
+            if self.clock.t==5: raise OSError('stat')
+            return orig(pids)
+        self.sampler.ticks=ticks
+        self.want(); self.run_to(35)
+        self.assertEqual(self.sampler.store.records,[('1',400,CPU,5)])
+
+    def test_stop_propagates_from_sampler(self):
+        from atelier.supervisor import _Stop
+        self.sampler.error=_Stop()
+        self.want()
+        self.clock.t=5
+        with self.assertRaises(_Stop): self.s.tick()
+
+    def test_empty_tree_skips_nvidia_smi(self):
+        from atelier.supervisor import Sampler
+        def query(): raise AssertionError('nvidia-smi')
+        self.assertIsNone(Sampler(self.sampler.store,query=query).vram(set()))
+
     def test_samples_whole_process_tree(self):
         self.want()
         self.run_to(5)

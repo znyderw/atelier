@@ -59,6 +59,8 @@ class Weight(unittest.TestCase):
             return run
         self.assertEqual(query_vram(boom(FileNotFoundError())),{})
         self.assertEqual(query_vram(boom(subprocess.TimeoutExpired('nvidia-smi',3))),{})
+        class Stop(Exception):pass  # like the supervisor's SIGTERM _Stop
+        with self.assertRaises(Stop):query_vram(boom(Stop()))
         calls=[]
         class R:stdout=SMI
         def run(*a,**k):calls.append((a,k));return R()

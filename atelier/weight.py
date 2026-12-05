@@ -54,7 +54,7 @@ def query_vram(run=subprocess.run):
     try:
         r=run(['nvidia-smi','-q','-d','PIDS'],capture_output=True,text=True,timeout=3)
         return parse_pids(r.stdout)
-    except Exception:
+    except (OSError,subprocess.SubprocessError,ValueError):
         return {}
 
 

@@ -59,7 +59,10 @@ def main(argv, paths=None, desktop_factory=None, rng=random_module):
             if not pool: raise AtelierError('Nenhum wallpaper disponível para sortear.')
             item = rng.choice([w for w in pool if w['id'] != current] or pool)
         desktop.apply_wallpaper(item, monitor)
-        write_index(paths)
+        try: write_index(paths)
+        except Exception: print('Aviso: não consegui atualizar o índice do painel.', file=sys.stderr)
         return 0
     except AtelierError as exc:
         print(str(exc), file=sys.stderr); return 1
+    except Exception:
+        print('Erro inesperado no atelier-cli.', file=sys.stderr); return 1

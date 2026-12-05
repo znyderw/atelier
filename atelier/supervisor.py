@@ -58,6 +58,8 @@ class Sampler:
         return cpu_ticks(pids, self._proc)
 
     def vram(self, pids):
+        if not pids:
+            return None
         table = self._query()
         found = [table[pid] for pid in pids if pid in table]
         return sum(found) if found else None
@@ -287,13 +289,10 @@ class Supervisor:
         pid = self.pool.pid(monitor)
         if pid is None:
             return
-        try:
-            ticks = self.sampler.ticks(self.sampler.tree(pid))
-        except SAMPLER_ERRORS:
-            return
+        # CPU baseline is the +5 s sample: the first interval is asset load / shader compile.
         self.sampling[monitor] = {'project': Path(project), 'pid': pid,
                                   'next': now + SAMPLE_EVERY, 'end': now + SAMPLE_WINDOW,
-                                  'ticks': ticks, 'at': now, 'vram': 0, 'cpu': 0.0, 'n': 0}
+                                  'ticks': None, 'at': now, 'vram': 0, 'cpu': 0.0, 'n': 0}
 
     def _sample(self, monitor, entry, now):
         if self.pool.pid(monitor) != entry['pid']:
@@ -305,11 +304,12 @@ class Supervisor:
         except SAMPLER_ERRORS:
             vram = None
         else:
-            if vram is not None and now > entry['at']:
-                cpu = (ticks - entry['ticks']) / os.sysconf('SC_CLK_TCK') / (now - entry['at']) * 100
+            if vram is not None:
                 entry['vram'] = max(entry['vram'], vram)
-                entry['cpu'] = max(entry['cpu'], cpu)
                 entry['n'] += 1
+                if entry['ticks'] is not None and now > entry['at']:
+                    cpu = (ticks - entry['ticks']) / os.sysconf('SC_CLK_TCK') / (now - entry['at']) * 100
+                    entry['cpu'] = max(entry['cpu'], cpu)
             entry['ticks'], entry['at'] = ticks, now
         while entry['next'] <= now:
             entry['next'] += SAMPLE_EVERY
@@ -403,12 +403,16 @@ class Supervisor:
         except _Stop:
             return 0
         finally:
-            self.finish_sampling()
-            self.pool.stop_all()
-            if self.sock is not None:
-                self.sock.close()
-            for sig, handler in previous.items():
-                signal.signal(sig, handler)
+            try:
+                self.finish_sampling()
+            finally:
+                try:
+                    self.pool.stop_all()
+                finally:
+                    if self.sock is not None:
+                        self.sock.close()
+                    for sig, handler in previous.items():
+                        signal.signal(sig, handler)
 
     def _reap_orphans(self):
         """Stop renderers left by a dead supervisor, on monitors nobody owns."""

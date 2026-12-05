@@ -100,7 +100,7 @@ Panel {
   function refresh() { if (!indexProc.running) indexProc.running = true }
 
   function open() {
-    tab = "todos"; query = ""; cursor = 0; status = ""; reindexTried = false
+    setTab("todos"); query = ""; status = ""; reindexTried = false
     if (ui()) ui().searchField.text = ""
     if (screenName && (screenName in (index.current || {}))) monitor = screenName
     root.controller.show()
@@ -143,7 +143,7 @@ Panel {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.parse(text())
-    onLoadFailed: root.refresh()
+    onLoadFailed: root.retryReindex("atualizando…")
   }
   Process {
     id: indexProc

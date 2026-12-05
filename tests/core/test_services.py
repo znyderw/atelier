@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from atelier.core import *
 from atelier.service import Service
@@ -396,6 +396,12 @@ class WeightSnapshot(unittest.TestCase):
         self.image(); svc=Service(self.p)
         with patch('atelier.service.write_index') as w:
             svc.dispatch('favorite',{'id':'x'}); svc._reindex_thread.join(5)
+        w.assert_called_once_with(self.p)
+
+    def test_wallpaper_triggers_reindex(self):
+        self.image(); svc=Service(self.p); svc.desktop=Mock(); svc.item=lambda i:{'id':i}
+        with patch('atelier.service.write_index') as w, patch('atelier.service.diagnostics',return_value={}):
+            svc.dispatch('wallpaper',{'id':'x','monitor':'DP-1'}); svc._reindex_thread.join(5)
         w.assert_called_once_with(self.p)
 
     def test_reindex_coalesces_and_reruns(self):
