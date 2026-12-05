@@ -182,3 +182,48 @@ O registro do rollback da migração ativa foi atualizado após conferir o hash
 anterior. Nenhum tema ou preferência de wallpaper foi alterado.
 A recarga visual na sessão do usuário ainda precisa ocorrer; se o componente
 estiver em cache, `omarchy restart shell` carrega a nova versão.
+
+## Motor de fundo próprio — 2026-12-05
+
+Troca real no desktop do Pedro (Hyprland, DP-1 e HDMI-A-1, GTX 1650), branch
+`motor-de-fundo`. Plugin `io.github.znyderw.atelier-background` ativo; o
+`per-monitor-background` ficou desativado (e o `omarchy.background` também).
+
+### Troca
+- `python3 tools/background_switch.py install` e `enable`. A primeira tentativa de
+  `enable`, logo após o `install`, fez rollback automático: o registro de plugins
+  da shell ainda não conhecia o plugin novo (`PluginRegistry.setEnabled: unknown
+  plugin ...atelier-background`). Segunda tentativa, sem mudança de código,
+  funcionou. **Achado:** `enable` deveria esperar o registro enxergar o plugin
+  (corrida entre o inotify do registro e o `enable`).
+- `status` depois: `active` = atelier-background, `capabilities.engine = "supervisor"`.
+- Escolhas por monitor (`background-monitors.json`) idênticas às de antes
+  (`diff` vazio); `bar.layout` idêntico (`diff` do JSON ordenado vazio).
+- `pgrep -af 'engine_bridge.py render'` vazio; um único `scene_supervisor.py`.
+- Sem erro de QML do plugin no `journalctl` (só avisos antigos de handlers
+  duplicados e de `Panel.qml` durante o recarregamento).
+
+### Critérios medidos
+| Critério | Comando | Resultado |
+|---|---|---|
+| Cena coberta desliga | janela `kitty --class atelier-t8-test` aberta em DP-1; `pgrep -f '^./linux-wallpaperengine --'` | renderer sumiu em 5,7 s (N = 5 s + 0,3 s + ~0,4 s); passou |
+| Volta ao descobrir | `hyprctl dispatch 'hl.dsp.window.close({ window = "pid:<pid>" })'` | renderer de volta em 0,37 s; passou |
+| VRAM | `nvidia-smi --query-gpu=memory.used` | 1444 MiB com a cena, 831 MiB coberta (~610 MiB liberados). `--query-compute-apps` nunca lista o renderer (é app gráfico), então usei o total |
+| CPU parado | `/proc/<supervisor>/stat` (utime+stime) em 60 s, renderer ativo, `pidstat` ausente | 0 ticks, 0,000 % (meta < 0,5 %); passou |
+| Áudio | `pactl list sink-inputs` | só Spotify, nenhum linux-wallpaperengine; passou |
+| GameMode | `omarchy-shell background suspendEngine` / `resumeEngine` | 1 renderer e 1432 MiB, depois 0 e 793 MiB, depois 1 e 1430 MiB; passou |
+| `omarchy restart shell` | contagem de renderers, supervisores e bridges antes/depois | 1 renderer antes e depois, 1 supervisor, 0 bridges antigos, mesmas escolhas, mesma barra; passou |
+
+Com DP-1 sob o `kitty` do Pedro (workspace 4, janela cobrindo a tela), o renderer
+já estava desligado desde o `enable`, como esperado. Para medir, DP-1 foi movido
+temporariamente para o workspace 1 (vazio) e depois devolvido ao 4. Nesta versão
+do Hyprland o `hyprctl dispatch` usa Lua (`hl.dsp.*`), não a sintaxe antiga.
+
+### A confirmar pelo Pedro
+- Tela cheia no monitor 1: a cena do monitor 2 continua animando (visual).
+- `omarchy-theme-bg-set` / troca de tema: troca o fundo e encerra as cenas
+  (não executado: altera o tema do usuário).
+- App Atelier e painel da barra aplicam um wallpaper em cada monitor.
+- Monitor desconectado e reconectado (cena para na hora e volta).
+- Baseline do diagnóstico: depois dessas conferências, `python tools/diagnose.py --baseline`
+  (não rodei: a validação completa ainda não terminou).
