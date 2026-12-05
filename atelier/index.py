@@ -57,7 +57,7 @@ def order(items, favorites, recent):
     return sorted(items, key=key)
 
 
-def _current(paths, store, walls, monitors):
+def current_ids(paths, walls, monitors):
     saved = read_json(paths.monitors, {})
     base = str((paths.current / 'background').resolve())
     by_path = {str(Path(w['path']).resolve()): w['id'] for w in walls}
@@ -89,7 +89,7 @@ def build_index(paths, monitors=None, thumbs=None):
     items = [{'id': w['id'], 'name': w['name'], 'origin': w['origin'], 'kind': w['kind'], 'thumb': t,
               'favorite': bool(favorites.get(w['id'])), 'recent': rank.get(w['id']),
               'search': search_text(w), 'weight': weight_for(w, weights)} for w, t in zip(ordered, thumbed)]
-    return {'version': 2, 'generated': int(time.time()), 'current': _current(paths, store, walls, monitors), 'items': items}
+    return {'version': 2, 'generated': int(time.time()), 'current': current_ids(paths, walls, monitors), 'items': items}
 
 
 def write_index(paths):
