@@ -256,11 +256,14 @@ class AdditionalServices(unittest.TestCase):
         source=self.image()
         cache=ThumbnailCache(self.p.cache/'thumbnails')
         result=subprocess.CompletedProcess([],0,b'\x89PNG\r\n\x1a\nDATA',b'')
-        with patch('atelier.thumbnails.subprocess.run',return_value=result) as mock:
+        def fake(argv,**kw):
+            if argv[0]=='vipsthumbnail': raise subprocess.CalledProcessError(1,argv)
+            return result
+        with patch('atelier.thumbnails.subprocess.run',side_effect=fake) as mock:
             first=cache.get(source); second=cache.get(source)
-            self.assertEqual(first,second); self.assertEqual(mock.call_count,1)
+            self.assertEqual(first,second); self.assertEqual(mock.call_count,2)  # vips (falha) + ffmpeg
             source.write_bytes(b'changed')
-            third=cache.get(source); self.assertNotEqual(first,third); self.assertEqual(mock.call_count,2)
+            third=cache.get(source); self.assertNotEqual(first,third); self.assertEqual(mock.call_count,4)
 
     def test_thumbnail_failure_does_not_replace_original(self):
         from atelier.thumbnails import ThumbnailCache

@@ -1,25 +1,41 @@
 """Persistent, bounded thumbnails. No desktop interaction."""
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 from .core import AtelierError, atomic_bytes, lock
 
+PNG=b'\x89PNG\r\n\x1a\n'
+
 class ThumbnailCache:
-    def __init__(self,directory): self.directory=Path(directory)
+    # run=None resolves subprocess.run at call time (keeps patching subprocess.run working).
+    def __init__(self,directory,run=None): self.directory=Path(directory); self._run=run
+    def _exec(self,*args,**kw): return (self._run or subprocess.run)(*args,**kw)
+    def _vips(self,source,target):
+        tmp=self.directory/(target.stem+'.vips.tmp.png')
+        try:
+            self._exec(['vipsthumbnail',str(source),'--smartcrop','attention','-s','640x360','-o',str(tmp)],
+                capture_output=True,check=True,timeout=15)
+            with open(tmp,'rb') as handle:
+                if handle.read(8)!=PNG: return False
+            os.replace(tmp,target); return True
+        except (OSError,subprocess.SubprocessError): return False
+        finally: tmp.unlink(missing_ok=True)
     def get(self,source):
         source=Path(source).resolve(); info=source.stat()
-        token=hashlib.sha256(f'{source}:{info.st_size}:{info.st_mtime_ns}:640x360-v1'.encode()).hexdigest()
+        token=hashlib.sha256(f'{source}:{info.st_size}:{info.st_mtime_ns}:640x360-smart-v2'.encode()).hexdigest()
         target=self.directory/(token+'.png')
         if target.is_file(): return target
         with lock(self.directory/(token+'.lock')):
             if target.is_file(): return target
-            try:
-                result=subprocess.run(['ffmpeg','-v','error','-i',str(source),'-frames:v','1',
-                    '-vf','scale=640:360:force_original_aspect_ratio=decrease','-f','image2pipe','-vcodec','png','-'],
-                    capture_output=True,check=True,timeout=15)
-            except (OSError,subprocess.SubprocessError) as exc: raise AtelierError('Miniatura indisponível: '+str(exc)) from exc
-            if not result.stdout.startswith(b'\x89PNG\r\n\x1a\n'): raise AtelierError('Miniatura inválida.')
-            atomic_bytes(target,result.stdout)
+            if not self._vips(source,target):
+                try:
+                    result=self._exec(['ffmpeg','-v','error','-i',str(source),'-frames:v','1',
+                        '-vf','scale=640:360:force_original_aspect_ratio=decrease','-f','image2pipe','-vcodec','png','-'],
+                        capture_output=True,check=True,timeout=15)
+                except (OSError,subprocess.SubprocessError) as exc: raise AtelierError('Miniatura indisponível: '+str(exc)) from exc
+                if not result.stdout.startswith(PNG): raise AtelierError('Miniatura inválida.')
+                atomic_bytes(target,result.stdout)
         self.prune()
         return target
     def prune(self,limit=256*1024*1024):
