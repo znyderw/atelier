@@ -39,7 +39,7 @@ def decide(now: float, wants: dict[str, str], occupied_now: dict[str, bool],
             continue
         if name in live:
             new_live.add(name)
-        deadline = since + hold
-        if wake_at is None or deadline < wake_at:
-            wake_at = deadline
+            deadline = since + hold
+            if wake_at is None or deadline < wake_at:
+                wake_at = deadline
     return Decision(frozenset(new_live), new_since, wake_at)

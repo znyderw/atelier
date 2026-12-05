@@ -27,7 +27,14 @@ class SceneRulesTest(unittest.TestCase):
         self.assertEqual(d.covered_since, {'DP-1': 20.0}); self.assertEqual(d.wake_at, 25.0)
 
     def test_covered_and_off_stays_off(self):
-        self.assertEqual(decide(30.0, W, {'DP-1': True}, {}, frozenset(), False).live, frozenset())
+        d = decide(30.0, W, {'DP-1': True}, {}, frozenset(), False)
+        self.assertEqual(d.live, frozenset()); self.assertIsNone(d.wake_at)
+
+    def test_wake_at_is_earliest_of_two_live_covered(self):
+        wants = {'DP-1': '/p/1', 'DP-2': '/p/2'}
+        d = decide(12.0, wants, {'DP-1': True, 'DP-2': True},
+                   {'DP-1': 10.0, 'DP-2': 11.0}, frozenset({'DP-1', 'DP-2'}), False)
+        self.assertEqual(d.live, {'DP-1', 'DP-2'}); self.assertEqual(d.wake_at, 15.0)
 
     def test_uncover_clears_timer(self):
         d = decide(12.0, W, {'DP-1': False}, {'DP-1': 10.0}, frozenset({'DP-1'}), False)
