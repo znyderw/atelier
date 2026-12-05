@@ -5,9 +5,10 @@ import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "palette.js" as Palette
+import "panelmodel.js" as Model
 
-// Atelier bar panel (test). Reads ~/.cache/atelier/panel-index.json, written
-// by tools/panel.py; applying runs the same helper. Visual from the Atelier app.
+// Atelier bar panel. Reads ~/.cache/atelier/index.json (index v2), written
+// by atelier-cli reindex; applying runs atelier-cli apply. Visual from the Atelier app.
 Panel {
   id: root
   moduleName: "io.github.znyderw.atelier"
@@ -19,8 +20,8 @@ Panel {
   readonly property var barIdentity: hostWidget || root
 
   readonly property string home: Quickshell.env("HOME")
-  readonly property string helper: home + "/Projects/omarchy-wallpaper-manager/tools/panel.py"
-  readonly property string indexPath: home + "/.cache/atelier/panel-index.json"
+  readonly property string helper: home + "/Projects/omarchy-wallpaper-manager/atelier-cli"
+  readonly property string indexPath: home + "/.cache/atelier/index.json"
 
   // ---- Atelier palette and type ----
   // Colors follow the active Omarchy theme, read from its colors.toml with
@@ -55,8 +56,8 @@ Panel {
   readonly property string mono: fMono.status === FontLoader.Ready ? fMono.font.family : "monospace"
 
   // ---- state ----
-  property var index: ({ items: [], categories: [], current: {}, generated: 0 })
-  property string category: ""
+  property var index: ({ items: [], current: {}, generated: 0 })
+  property string tab: "todos"
   property string query: ""
   property int cursor: 0
   property string monitor: ""
@@ -67,25 +68,24 @@ Panel {
     return w && w.screen ? w.screen.name : ""
   }
   readonly property var currentItem: itemById((index.current || {})[monitor] || "")
-  readonly property bool showingItems: category !== "" || query !== ""
-  readonly property var shown: {
-    if (query !== "") {
-      var q = query.toLowerCase()
-      return index.items.filter(function(i) { return i.name.toLowerCase().indexOf(q) >= 0 || i.cats.some(function(c) { return c.indexOf(q) >= 0 }) })
-    }
-    if (category !== "") return index.items.filter(function(i) { return i.cats.indexOf(category) >= 0 })
-    return index.categories
-  }
+  readonly property var shown: Model.filterItems(index.items, tab, query)
 
   function itemById(id) { return id ? index.items.find(function(i) { return i.id === id }) || null : null }
   function fileUrl(path) { return path ? "file://" + encodeURI(path).replace(/#/g, "%23") : "" }
   function kindLabel(item) { return !item ? "" : item.kind === "Cena" ? "cena" : item.kind === "Vídeo" ? "vídeo" : "imagem" }
+  function useLine(item) { var w = Model.weightText(item); return kindLabel(item) + (w ? " · " + w : "") }
+  function badgeText(item) {
+    var w = item.weight ? item.weight.level : ""
+    if (item.kind === "Estático") return w ? kindLabel(item) + " · " + w : ""
+    return "▶ " + kindLabel(item) + (w ? " · " + w : "")
+  }
+  function cycleTab(step) { tab = Model.nextTab(tab, step); cursor = 0; if (ui()) ui().gridView.positionViewAtBeginning() }
 
   function parse(text) {
     if (!text || text.length > 5000000) return
     try {
       var doc = JSON.parse(text)
-      if (doc.version !== 1 || !Array.isArray(doc.items) || !Array.isArray(doc.categories)) return
+      if (!Model.validIndex(doc)) { status = "atualizando…"; refresh(); return }
       index = doc
       if (!monitor || !(monitor in (doc.current || {}))) monitor = (screenName in (doc.current || {})) ? screenName : (Object.keys(doc.current || {})[0] || "")
     } catch (e) { status = "índice ilegível; atualizando…"; refresh() }
@@ -93,7 +93,8 @@ Panel {
   function refresh() { if (!indexProc.running) indexProc.running = true }
 
   function open() {
-    category = ""; query = ""; cursor = 0; status = ""
+    tab = "todos"; query = ""; cursor = 0; status = ""
+    if (ui()) ui().searchField.text = ""
     if (screenName && (screenName in (index.current || {}))) monitor = screenName
     root.controller.show()
     indexFile.reload()
@@ -108,22 +109,18 @@ Panel {
     status = "aplicando " + item.name + "…"
     var next = Object.assign({}, index.current); next[monitor] = item.id
     index = Object.assign({}, index, { current: next })
-    applyProc.command = ["python3", root.helper, "apply", item.id, monitor]
+    applyProc.command = [root.helper, "apply", item.id, "--monitor", monitor]
     applyProc.running = true
   }
   function randomFrom(pool) { if (pool.length) applyItem(pool[Math.floor(Math.random() * pool.length)]) }
-  function randomHere() { randomFrom(showingItems ? shown : index.items) }
+  function randomHere() { randomFrom(shown) }
   function randomAll() { randomFrom(index.items) }
   function activate() {
-    var entry = shown[cursor]
-    if (!entry) return
-    if (showingItems) applyItem(entry)
-    else { category = entry.name; cursor = 0 }
+    applyItem(shown[cursor])
   }
   function back() {
     var u = ui()
     if (u && (u.searchField.activeFocus || query !== "")) { u.searchField.text = ""; u.forceActiveFocus(); cursor = 0; return }
-    if (category !== "") { category = ""; cursor = 0; return }
     close()
   }
   function move(dx, dy) {
@@ -143,7 +140,7 @@ Panel {
   }
   Process {
     id: indexProc
-    command: ["python3", root.helper, "index"]
+    command: [root.helper, "reindex"]
     onExited: function(code) { if (code === 0) indexFile.reload(); else root.status = "não consegui ler a biblioteca do Atelier." }
   }
   Process {
@@ -186,6 +183,7 @@ Panel {
       onActivateRequested: root.activate()
       onReturnRequested: root.activate()
       onCloseRequested: root.back()
+      onTabRequested: function(d) { root.cycleTab(d) }
       onTextKey: function(t) {
         if (t === "/") search.forceActiveFocus()
         else if (t === "r") root.randomHere()
@@ -238,7 +236,22 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter; spacing: 6; width: column.width - 192
               Text { text: "EM USO · " + root.monitor; textFormat: Text.PlainText; color: root.cPink; font.family: root.pixel; font.pixelSize: 9 }
               Text { width: parent.width; text: root.currentItem ? root.currentItem.name : "fora da biblioteca do atelier"; textFormat: Text.PlainText; elide: Text.ElideRight; color: root.cFg; font.family: root.sans; font.pixelSize: 16; font.weight: Font.Medium }
-              Label { color: root.cMuted; font.family: root.mono; width: parent.width; elide: Text.ElideRight; text: root.currentItem ? root.kindLabel(root.currentItem) + " · " + root.currentItem.cats.join(", ") : "" }
+              Label { color: root.cMuted; font.family: root.mono; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.currentItem ? root.useLine(root.currentItem) : "" }
+            }
+          }
+
+          // tabs
+          Row {
+            spacing: 18
+            Repeater {
+              model: Model.TABS
+              delegate: Item {
+                required property string modelData
+                width: tabText.implicitWidth; height: 22
+                Text { id: tabText; text: modelData; textFormat: Text.PlainText; color: root.tab === modelData ? root.cFg : root.cMuted; font.family: root.mono; font.pixelSize: 12 }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: root.cCyan; visible: root.tab === modelData }
+                MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: { root.tab = modelData; root.cursor = 0 } }
+              }
             }
           }
 
@@ -251,6 +264,8 @@ Panel {
             background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? root.cCyan : root.cBorder } }
             onTextChanged: { root.query = text.trim(); root.cursor = 0 }
             Keys.onEscapePressed: root.back()
+            Keys.onTabPressed: root.cycleTab(1)
+            Keys.onBacktabPressed: root.cycleTab(-1)
             Keys.onReturnPressed: { keyCatcher.forceActiveFocus(); root.activate() }
             Keys.onDownPressed: keyCatcher.forceActiveFocus()
           }
@@ -258,18 +273,8 @@ Panel {
           // section label
           Item {
             width: parent.width; height: 16
-            Row {
-              spacing: 10
-              Text {
-                visible: root.category !== "" && root.query === ""
-                text: "‹ categorias"; color: backMouse.containsMouse ? root.cFg : root.cCyan; font.family: root.mono; font.pixelSize: 11
-                MouseArea { id: backMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.category = ""; root.cursor = 0 } }
-              }
-              Label { color: root.cMuted; font.family: root.mono;
-                text: root.query !== "" ? "resultados " + root.shown.length
-                    : root.category !== "" ? "/  " + root.category + "  " + root.shown.length
-                    : "categorias " + root.shown.length
-              }
+            Label { color: root.cMuted; font.family: root.mono;
+              text: root.query !== "" ? "resultados " + root.shown.length : root.tab + " " + root.shown.length
             }
             Label { font.family: root.mono; anchors.right: parent.right; visible: indexProc.running; text: "atualizando…"; color: root.cDim }
           }
@@ -295,7 +300,6 @@ Panel {
               id: card
               required property var modelData
               required property int index
-              readonly property bool isCategory: !root.showingItems
               readonly property bool selected: index === root.cursor
               width: grid.cellWidth; height: grid.cellHeight
               Rectangle {
@@ -309,24 +313,28 @@ Panel {
                 color: root.cPanel; border.width: 1; border.color: root.cTile; clip: true
                 Image {
                   anchors.fill: parent; anchors.margins: 1
-                  source: root.fileUrl(card.isCategory ? card.modelData.cover : card.modelData.thumb)
+                  source: root.fileUrl(card.modelData.thumb)
                   fillMode: Image.PreserveAspectCrop; asynchronous: true
                   sourceSize.width: 400
                 }
                 Rectangle {
-                  visible: !card.isCategory && card.modelData.kind !== "Estático"
+                  visible: badge.text !== ""
                   x: 5; y: 5; width: badge.implicitWidth + 8; height: badge.implicitHeight + 2; color: root.cScrim
-                  Text { id: badge; anchors.centerIn: parent; text: card.modelData.kind === "Vídeo" ? "▶ vídeo" : "▶ cena"; color: root.cFg; font.family: root.mono; font.pixelSize: 10 }
+                  Text { id: badge; anchors.centerIn: parent; text: root.badgeText(card.modelData); textFormat: Text.PlainText; color: root.cFg; font.family: root.mono; font.pixelSize: 10 }
+                }
+                Text {
+                  visible: card.modelData.favorite === true
+                  anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 5
+                  text: "★"; textFormat: Text.PlainText; color: root.cPink; font.family: root.mono; font.pixelSize: 14
                 }
                 Rectangle {
-                  visible: card.isCategory || card.selected || cardMouse.containsMouse || (root.index.current || {})[root.monitor] === card.modelData.id
+                  visible: card.selected || cardMouse.containsMouse || (root.index.current || {})[root.monitor] === card.modelData.id
                   anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 6
                   height: cardLabel.implicitHeight + 8; color: root.cBg; border.width: 1; border.color: root.cFg
                   Text {
                     id: cardLabel
                     anchors.fill: parent; anchors.leftMargin: 7; anchors.rightMargin: 7; verticalAlignment: Text.AlignVCenter
-                    text: card.isCategory ? card.modelData.name + "  ·  " + card.modelData.count
-                        : ((root.index.current || {})[root.monitor] === card.modelData.id ? "● " : "") + card.modelData.name
+                    text: ((root.index.current || {})[root.monitor] === card.modelData.id ? "● " : "") + card.modelData.name
                     textFormat: Text.PlainText; elide: Text.ElideRight
                     color: root.cFg; font.family: root.sans; font.pixelSize: 12; font.weight: Font.Medium
                   }
@@ -347,7 +355,7 @@ Panel {
             color: root.status.indexOf("erro") === 0 ? root.cPink : root.cMuted
           }
           Rectangle { width: parent.width; height: 1; color: root.cLine }
-          Label { font.family: root.mono; text: "↵ aplicar   r aleatório   / buscar   esc voltar"; color: root.cDim }
+          Label { font.family: root.mono; text: "↵ aplicar   r aleatório   tab filtro   / buscar   esc fechar"; color: root.cDim }
         }
       }
     }
