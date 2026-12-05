@@ -18,7 +18,7 @@ class Switch(unittest.TestCase):
         base=Path(self.temp.name);self.p=Paths(base/'home',base/'stock',base/'data')
         self.p.old_plugin_dir.mkdir(parents=True);(self.p.old_plugin_dir/'Background.qml').write_text('old')
         atomic_json(self.p.shell_json,{'bar':{'layout':LAYOUT},'plugins':[{'id':OLD}]})
-        self.calls=[];self.engine=None;self.responds=True;self.scramble=False;self.validate_fails=False;self.fail_on=[]
+        self.calls=[];self.engine=None;self.responds=True;self.scramble=False;self.validate_fails=False;self.fail_on=[];self.list_calls=0;self.missing_polls=0;self.never_known=False
     def runner(self,args,**kw):
         self.calls.append(args)
         if args[:3]==['omarchy','plugin','enable']: self.engine='supervisor' if args[3]==NEW else None
@@ -26,6 +26,10 @@ class Switch(unittest.TestCase):
             d=json.loads(self.p.shell_json.read_text());d['bar']['layout']={'left':['z']};atomic_json(self.p.shell_json,d)
         if args in self.fail_on: raise AtelierError('boom')
         if args[:3]==['omarchy','plugin','validate'] and self.validate_fails: raise AtelierError('invalid')
+        if args[:4]==['omarchy','plugin','list','--json']:
+            self.list_calls+=1
+            known=not self.never_known and self.list_calls>self.missing_polls
+            return json.dumps([{'id':OLD}]+([{'id':NEW}] if known else []))
         if args[-1]=='atelierCapabilities':
             c={'version':1,'apply':True}
             if self.engine and self.responds: c['engine']=self.engine
@@ -34,6 +38,18 @@ class Switch(unittest.TestCase):
     def plugin_calls(self): return [c for c in self.calls if c[:2]==['omarchy','plugin'] and c[2] in('enable','disable')]
     def install(self): return bs.install(self.p,ROOT,self.runner)
 
+    def test_enable_waits_for_registry_to_list_new_plugin(self):
+        self.install();self.calls.clear();self.list_calls=0;self.missing_polls=1;sleeps=[]
+        bs.enable(self.p,self.runner,sleeps.append)
+        self.assertIn(['omarchy','plugin','enable',NEW],self.calls)
+        self.assertEqual(sleeps[0],.25)
+        self.assertNotIn(['omarchy-shell','shell','rescanPlugins'],self.calls)
+    def test_enable_rescans_then_aborts_without_disabling_old(self):
+        self.install();self.calls.clear();self.never_known=True
+        with self.assertRaisesRegex(AtelierError,'ainda não reconhece'):
+            bs.enable(self.p,self.runner,lambda _:None)
+        self.assertEqual(self.calls.count(['omarchy-shell','shell','rescanPlugins']),1)
+        self.assertEqual(self.plugin_calls(),[])
     def test_enable_order_and_backup(self):
         self.install();self.calls.clear()
         bs.enable(self.p,self.runner,lambda _:None)

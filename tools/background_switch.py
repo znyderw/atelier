@@ -12,9 +12,32 @@ sys.path.insert(0,str(ROOT))
 from atelier.core import AtelierError, Paths, Store, Desktop, atomic_json, run, lock, PER_MONITOR_PLUGIN_ID as OLD_ID, ATELIER_PLUGIN_ID as NEW_ID
 
 WAIT_STEPS=40; WAIT_STEP=.25  # 10 s
+REGISTRY_STEPS=20; REGISTRY_STEP=.25  # 5 s
 
 
-def install(paths, root=ROOT, runner=run):
+def _known(runner):
+    try: data=json.loads(runner(['omarchy','plugin','list','--json']))
+    except (AtelierError,ValueError,TypeError): return False
+    return isinstance(data,list) and any(isinstance(e,dict) and e.get('id')==NEW_ID for e in data)
+
+
+def _poll_known(runner, sleep):
+    for i in range(REGISTRY_STEPS):
+        if _known(runner): return True
+        if i<REGISTRY_STEPS-1: sleep(REGISTRY_STEP)
+    return False
+
+
+def ensure_registered(runner, sleep):
+    """Make sure the running shell registry knows NEW_ID; rescan once if needed."""
+    if _poll_known(runner,sleep): return
+    try: runner(['omarchy-shell','shell','rescanPlugins'])
+    except AtelierError: pass
+    if _poll_known(runner,sleep): return
+    raise AtelierError('O Omarchy ainda não reconhece o plugin do Atelier; tente de novo em alguns segundos.')
+
+
+def install(paths, root=ROOT, runner=run, sleep=time.sleep):
     source=Path(root)/'packaging/background-plugin'
     if not (source/'manifest.json').is_file(): raise AtelierError('Plugin de fundo do Atelier ausente em '+str(source))
     dest=paths.atelier_plugin_dir
@@ -38,6 +61,7 @@ def install(paths, root=ROOT, runner=run):
         except OSError as exc: raise AtelierError('Não foi possível instalar o plugin: '+str(exc)) from exc
     finally:
         shutil.rmtree(stage,ignore_errors=True)
+    ensure_registered(runner,sleep)
     return dest
 
 
@@ -88,6 +112,7 @@ def enable(paths, runner=run, sleep=time.sleep):
     if not paths.atelier_plugin_dir.is_dir(): raise AtelierError('Plugin do Atelier não instalado; rode install antes.')
     if paths.plugin_enabled(NEW_ID) and _caps(paths,runner).get('engine')=='supervisor':
         return {'active':NEW_ID,'backup':None,'unchanged':True}
+    ensure_registered(runner,sleep)
     backup=None
     if paths.shell_json.exists():
         stamp=datetime.now().strftime('%Y%m%d-%H%M%S')
