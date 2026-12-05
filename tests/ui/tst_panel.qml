@@ -37,4 +37,8 @@ TestCase {
         verify(!PM.validIndex({version: 2, items: {}, current: {}}))
         verify(!PM.validIndex(null)); verify(!PM.validIndex("x")); verify(!PM.validIndex(3))
     }
+    function test_transient_status() {
+        verify(PM.isTransientStatus("atualizando…")); verify(PM.isTransientStatus("índice ilegível; atualizando…"))
+        verify(!PM.isTransientStatus("")); verify(!PM.isTransientStatus("erro: x")); verify(!PM.isTransientStatus("aplicando a…"))
+    }
 }

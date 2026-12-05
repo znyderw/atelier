@@ -59,6 +59,7 @@ Panel {
   property var index: ({ items: [], current: {}, generated: 0 })
   property string tab: "todos"
   property string query: ""
+  property bool reindexTried: false
   property int cursor: 0
   property string monitor: ""
   property string status: ""
@@ -79,21 +80,27 @@ Panel {
     if (item.kind === "Estático") return w ? kindLabel(item) + " · " + w : ""
     return "▶ " + kindLabel(item) + (w ? " · " + w : "")
   }
-  function cycleTab(step) { tab = Model.nextTab(tab, step); cursor = 0; if (ui()) ui().gridView.positionViewAtBeginning() }
+  function setTab(t) { tab = t; cursor = 0; if (ui()) ui().gridView.positionViewAtBeginning() }
+  function cycleTab(step) { setTab(Model.nextTab(tab, step)) }
+  function retryReindex(msg) {
+    if (reindexTried) { status = "erro: índice inválido; rode atelier-cli reindex."; return }
+    reindexTried = true; status = msg; refresh()
+  }
 
   function parse(text) {
     if (!text || text.length > 5000000) return
     try {
       var doc = JSON.parse(text)
-      if (!Model.validIndex(doc)) { status = "atualizando…"; refresh(); return }
+      if (!Model.validIndex(doc)) { retryReindex("atualizando…"); return }
+      if (Model.isTransientStatus(status)) status = ""
       index = doc
       if (!monitor || !(monitor in (doc.current || {}))) monitor = (screenName in (doc.current || {})) ? screenName : (Object.keys(doc.current || {})[0] || "")
-    } catch (e) { status = "índice ilegível; atualizando…"; refresh() }
+    } catch (e) { retryReindex("índice ilegível; atualizando…") }
   }
   function refresh() { if (!indexProc.running) indexProc.running = true }
 
   function open() {
-    tab = "todos"; query = ""; cursor = 0; status = ""
+    tab = "todos"; query = ""; cursor = 0; status = ""; reindexTried = false
     if (ui()) ui().searchField.text = ""
     if (screenName && (screenName in (index.current || {}))) monitor = screenName
     root.controller.show()
@@ -141,7 +148,7 @@ Panel {
   Process {
     id: indexProc
     command: [root.helper, "reindex"]
-    onExited: function(code) { if (code === 0) indexFile.reload(); else root.status = "não consegui ler a biblioteca do Atelier." }
+    onExited: function(code) { if (code === 0) { indexFile.reload(); if (Model.isTransientStatus(root.status)) root.status = "" } else root.status = "não consegui ler a biblioteca do Atelier." }
   }
   Process {
     id: applyProc
@@ -250,7 +257,7 @@ Panel {
                 width: tabText.implicitWidth; height: 22
                 Text { id: tabText; text: modelData; textFormat: Text.PlainText; color: root.tab === modelData ? root.cFg : root.cMuted; font.family: root.mono; font.pixelSize: 12 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: root.cCyan; visible: root.tab === modelData }
-                MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: { root.tab = modelData; root.cursor = 0 } }
+                MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: root.setTab(modelData) }
               }
             }
           }

@@ -29,3 +29,6 @@ function validIndex(doc) {
   return !!doc && typeof doc === 'object' && doc.version === 2 && Array.isArray(doc.items)
     && !!doc.current && typeof doc.current === 'object'
 }
+
+// Transient status messages that a later valid index must clear.
+function isTransientStatus(s) { return /atualizando…$/.test(String(s || '')) }
