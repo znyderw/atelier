@@ -381,3 +381,19 @@ class CapabilityResponses(unittest.TestCase):
         desktop.run=missing
         self.assertEqual(desktop.capabilities(),{})
         self.assertIn('Function not found.',desktop.capability_error)
+
+class WeightSnapshot(unittest.TestCase):
+    setUp=Services.setUp; image=Services.image; workshop=Services.workshop
+    def test_snapshot_includes_weight(self):
+        from atelier.weight import WeightStore, weights_path
+        self.workshop(self.p.home/'.local/share/Steam'); self.image()
+        WeightStore(weights_path(self.p)).record('123',812,9.0,3)
+        walls={w['id']:w for w in Service(self.p,desktop=None).snapshot()['wallpapers']}
+        self.assertEqual(walls['workshop:123']['weight']['level'],'pesado')
+        self.assertTrue(all(w['weight'] is None for w in walls.values() if w['origin']!='Workshop'))
+
+    def test_favorite_triggers_reindex(self):
+        self.image(); svc=Service(self.p)
+        with patch('atelier.service.write_index') as w:
+            svc.dispatch('favorite',{'id':'x'}); svc._reindex_thread.join(5)
+        w.assert_called_once_with(self.p)

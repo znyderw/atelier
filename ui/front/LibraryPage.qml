@@ -9,6 +9,7 @@ FocusScope {
     property string source: 'all'
     property string kind: 'all'
     property bool onlyFavorites: false
+    property bool hideHeavy: false
     property string search: ''
     property var selected: null
     property int limit: 60
@@ -19,6 +20,7 @@ FocusScope {
         (source === 'all' || (source === 'pc') === (w.origin !== 'Workshop')) &&
         (kind === 'all' || w.kind === kind) &&
         (!onlyFavorites || session.favorites[w.id]) &&
+        (!hideHeavy || !(w.weight && w.weight.level === 'pesado')) &&
         (!search || w.name.toLowerCase().includes(search.toLowerCase())))
     readonly property int pcCount: all.filter(w => w.origin !== 'Workshop').length
 
@@ -74,7 +76,7 @@ FocusScope {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: 'filtros' + (page.kind !== 'all' || page.onlyFavorites ? ' •' : '')
+                text: 'filtros' + (page.kind !== 'all' || page.onlyFavorites || page.hideHeavy ? ' •' : '')
                 color: filterMouse.containsMouse || filterMenu.visible ? Style.fg : Style.muted; font.family: Style.mono; font.pixelSize: 12
                 MouseArea { id: filterMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: filterMenu.popup(parent, 0, parent.height + 10) }
             }
@@ -89,6 +91,7 @@ FocusScope {
         Action { text: (page.kind === 'Vídeo' ? '■ ' : '□ ') + 'vídeos'; onTriggered: page.kind = 'Vídeo' }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Style.line } }
         Action { text: (page.onlyFavorites ? '■ ' : '□ ') + 'só favoritos'; onTriggered: page.onlyFavorites = !page.onlyFavorites }
+        Action { text: (page.hideHeavy ? '■ ' : '□ ') + 'esconder pesados'; onTriggered: page.hideHeavy = !page.hideHeavy }
     }
 
     // ---------- grid ----------
@@ -112,7 +115,7 @@ FocusScope {
             items: page.shown.slice(0, page.limit)
             selectedId: page.selected ? page.selected.id : ''
             favorites: page.session ? page.session.favorites : ({})
-            badgeFor: function(item) { return Style.kindBadge(item.kind) }
+            badgeFor: function(item) { var peso = Style.weightBadge(item); return Style.kindBadge(item.kind) + (peso ? ' · ' + peso : '') }
             resolve: function(source) { return page.app.asset(source) }
             onPicked: function(item) { page.pick(item) }
             onContext: function(item) { menu.item = item; menu.popup() }
@@ -181,6 +184,11 @@ FocusScope {
                         width: parent.width; elide: Text.ElideRight
                         text: Style.originLabel(details.item.origin) + ' / ' + (details.item.kind === 'Estático' ? 'imagem' : String(details.item.kind || '').toLowerCase()) +
                               (page.app.currentId === details.item.id ? ' / em uso' : '')
+                        color: Style.muted; font.family: Style.mono; font.pixelSize: 11
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                        visible: text !== ''; text: Style.weightLine(details.item)
                         color: Style.muted; font.family: Style.mono; font.pixelSize: 11
                     }
                 }

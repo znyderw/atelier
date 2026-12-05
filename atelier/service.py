@@ -2,6 +2,10 @@
 import json
 from pathlib import Path
 import re
+import threading
+import traceback
+from .index import weight_for, write_index
+from .weight import WeightStore, weights_path
 from .core import (AtelierError, Paths, Store, Library, Desktop, POLICIES, read_json,
                    atomic_json, diagnostics, digest, load_palette_module)
 
@@ -11,6 +15,27 @@ class Service:
         self.desktop=desktop or Desktop(self.p,self.store)
         self.palette={}; self.original={}; self.source_theme='default'
         self.report={}; self.last_error=''
+        self._reindex_lock=threading.Lock(); self._reindex_thread=None; self._reindex_again=False
+
+    def _reindex_later(self):
+        with self._reindex_lock:
+            if self._reindex_thread and self._reindex_thread.is_alive():
+                self._reindex_again=True; return
+            self._reindex_thread=threading.Thread(target=self._reindex_run,daemon=True)
+            self._reindex_thread.start()
+
+    def _reindex_run(self):
+        while True:
+            try: write_index(self.p)
+            except Exception:
+                try:
+                    log=self.p.data/'atelier.log'; log.parent.mkdir(parents=True,exist_ok=True)
+                    with log.open('a') as stream: traceback.print_exc(file=stream)
+                except OSError: pass
+            with self._reindex_lock:
+                if not self._reindex_again:
+                    return
+                self._reindex_again=False
 
     def refresh(self):
         self.library._catalog=None
@@ -18,10 +43,11 @@ class Service:
         return self.snapshot()
 
     def snapshot(self):
-        data=self.store.load(); walls=self.library.wallpapers(); themes=self.library.themes()
+        data=self.store.load(); walls=self.library.wallpapers(); weights=WeightStore(weights_path(self.p)).load(); themes=self.library.themes()
         if not self.palette and themes:
             selected=next((t for t in themes if t['id']=='default'),themes[0])
             self.load_theme(selected['id'])
+        for w in walls: w['weight']=weight_for(w,weights)
         monitors=self.report.get('monitors',[])
         selected=data.get('selectedMonitor','')
         index=next((i for i,m in enumerate(monitors) if m['name']==selected),(-1 if selected or not monitors else next((i for i,m in enumerate(monitors) if m.get('focused')),0)))
@@ -120,6 +146,7 @@ class Service:
         else: raise AtelierError('Operação desconhecida: '+action)
         if action in ('wallpaper','theme','palette','exception','global','restore') or (action=='wallhaven' and args.get('monitor')):
             self.report=diagnostics(self.p,self.desktop)
+        if action in ('favorite','import','remove','wallhaven'): self._reindex_later()
         return self.snapshot()
 
     def apply_policy(self,item):

@@ -38,4 +38,12 @@ QtObject {
 
     function kindBadge(kind) { return kind === 'Vídeo' ? '▶ vídeo' : kind === 'Cena' ? '▶ cena' : '' }
     function originLabel(origin) { return origin === 'Workshop' ? 'workshop' : 'meu pc' }
+    function weightBadge(item) { return item && item.weight ? item.weight.level : '' }
+    function weightLine(item) {
+        if (!item) return ''
+        var w = item.weight
+        if (!w) return item.kind === 'Estático' ? '' : 'peso: ainda não medido — aplique para medir'
+        var m = /^\d{4}-(\d{2})-(\d{2})/.exec(w.measured || '')
+        return 'peso: ' + w.level + ' · ' + w.vram_mib + ' MiB de vídeo · ' + Math.round(w.cpu_pct) + '% de CPU' + (m ? ' · medido em ' + m[2] + '/' + m[1] : '')
+    }
 }
