@@ -20,6 +20,8 @@ from atelier.playback_policy import occupied, reap_stale
 from atelier.renderers import RendererBusy
 from atelier.scene_rules import DEBOUNCE_SECONDS, decide
 from atelier.stills import still_for
+from atelier.weight import (MIN_SAMPLES, SAMPLE_EVERY, SAMPLE_WINDOW, cpu_ticks,
+                            process_tree, query_vram)
 
 LIVE_AFTER = 1.0
 STOP_GRACE = 0.15
@@ -33,6 +35,7 @@ BUSY_REPORT_AFTER = 10.0   # a lock still busy after this is reported once
 BUFFER_LIMIT = 64 * 1024
 MONITOR = re.compile(r'[A-Za-z0-9_.:-]+')
 QUERY_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError)
+SAMPLER_ERRORS = (OSError, ValueError)
 
 
 class _Stop(Exception):
@@ -43,10 +46,30 @@ def _workshop_projects():
     return {item['project'] for item in workshop_items(Paths())}
 
 
+class Sampler:
+    """Real measurements of one renderer's process tree (VRAM via nvidia-smi, CPU via /proc)."""
+    def __init__(self, store, query=query_vram, proc=Path('/proc')):
+        self.store, self._query, self._proc = store, query, Path(proc)
+
+    def tree(self, pid):
+        return process_tree(pid, self._proc)
+
+    def ticks(self, pids):
+        return cpu_ticks(pids, self._proc)
+
+    def vram(self, pids):
+        table = self._query()
+        found = [table[pid] for pid in pids if pid in table]
+        return sum(found) if found else None
+
+
 class Supervisor:
-    def __init__(self, pool, query, cache, out, clock=time.monotonic, projects=None):
+    def __init__(self, pool, query, cache, out, clock=time.monotonic, projects=None,
+                 sampler=None):
         self.pool, self.query, self.cache, self.out = pool, query, Path(cache), out
         self.clock = clock
+        self.sampler = sampler      # None: no weight measurement
+        self.sampling = {}          # monitor -> sampling window of the current renderer
         self._list_projects = projects or _workshop_projects
         self._projects = None
         self.wants = {}             # monitor -> resolved project path
@@ -180,6 +203,7 @@ class Supervisor:
             if monitor in target or monitor not in present:
                 # New project, or the output is gone: nothing to show meanwhile.
                 self.stop_at.pop(monitor, None)
+                self._finish_sample(monitor)
                 self.pool.stop(monitor)
             else:
                 self.stop_at.setdefault(monitor, now + STOP_GRACE)
@@ -214,6 +238,7 @@ class Supervisor:
             return
         self.retry.pop(monitor, None)
         self.live_at[monitor] = now + LIVE_AFTER
+        self._begin_sample(monitor, project, now)
 
     def _failed(self, monitor, now):
         """Count a failure; True when the monitor exceeded its restarts."""
@@ -230,6 +255,7 @@ class Supervisor:
         if monitor not in self.pool.running():
             return
         project = self.pool.running()[monitor]
+        self._finish_sample(monitor)
         self.pool.collect(monitor)
         self.live_at.pop(monitor, None)
         if self.stop_at.pop(monitor, None) is not None or monitor not in self.live:
@@ -252,6 +278,56 @@ class Supervisor:
         else:
             self._still(monitor, project)  # the panel shows the photo meanwhile
             self._start(monitor, now, counted=True)
+
+    # -- weight sampling (only +5..+30 s after each start) ---------------
+    def _begin_sample(self, monitor, project, now):
+        self._finish_sample(monitor)
+        if self.sampler is None:
+            return
+        pid = self.pool.pid(monitor)
+        if pid is None:
+            return
+        try:
+            ticks = self.sampler.ticks(self.sampler.tree(pid))
+        except SAMPLER_ERRORS:
+            return
+        self.sampling[monitor] = {'project': Path(project), 'pid': pid,
+                                  'next': now + SAMPLE_EVERY, 'end': now + SAMPLE_WINDOW,
+                                  'ticks': ticks, 'at': now, 'vram': 0, 'cpu': 0.0, 'n': 0}
+
+    def _sample(self, monitor, entry, now):
+        if self.pool.pid(monitor) != entry['pid']:
+            return self._finish_sample(monitor)  # another process: the window is over
+        try:
+            pids = self.sampler.tree(entry['pid'])
+            ticks = self.sampler.ticks(pids)
+            vram = self.sampler.vram(pids)
+        except SAMPLER_ERRORS:
+            vram = None
+        else:
+            if vram is not None and now > entry['at']:
+                cpu = (ticks - entry['ticks']) / os.sysconf('SC_CLK_TCK') / (now - entry['at']) * 100
+                entry['vram'] = max(entry['vram'], vram)
+                entry['cpu'] = max(entry['cpu'], cpu)
+                entry['n'] += 1
+            entry['ticks'], entry['at'] = ticks, now
+        while entry['next'] <= now:
+            entry['next'] += SAMPLE_EVERY
+        if entry['next'] > entry['end']:
+            self._finish_sample(monitor)
+
+    def _finish_sample(self, monitor):
+        entry = self.sampling.pop(monitor, None)
+        if entry is None or entry['n'] < MIN_SAMPLES:
+            return
+        try:
+            self.sampler.store.record(entry['project'].name, entry['vram'], entry['cpu'], entry['n'])
+        except (AtelierError, OSError, ValueError, TypeError):
+            pass  # a lost measurement is retried on the next start
+
+    def finish_sampling(self):
+        for monitor in list(self.sampling):
+            self._finish_sample(monitor)
 
     # -- Hyprland socket ------------------------------------------------
     def connect_events(self, env):
@@ -294,6 +370,7 @@ class Supervisor:
         for monitor, when in list(self.stop_at.items()):
             if when <= now:
                 del self.stop_at[monitor]
+                self._finish_sample(monitor)
                 self.pool.stop(monitor)
         if self.reconnect_at is not None and self.reconnect_at <= now:
             self.connect_events(self._env)
@@ -306,8 +383,12 @@ class Supervisor:
                 del self.live_at[monitor]
                 if monitor in running:
                     self._emit({'monitor': monitor, 'state': 'live'})
+        for monitor, entry in list(self.sampling.items()):
+            if entry['next'] <= now:
+                self._sample(monitor, entry, now)
         pending = [t for t in (self.eval_at, self.wake_at, self.reconnect_at,
-                               *self.stop_at.values(), *self.live_at.values()) if t is not None]
+                               *self.stop_at.values(), *self.live_at.values(),
+                               *(e['next'] for e in self.sampling.values())) if t is not None]
         return max(0.0, min(pending) - self.clock()) if pending else None
 
     def run(self, stdin_fd, env):
@@ -322,6 +403,7 @@ class Supervisor:
         except _Stop:
             return 0
         finally:
+            self.finish_sampling()
             self.pool.stop_all()
             if self.sock is not None:
                 self.sock.close()

@@ -117,3 +117,7 @@ class RendererPool:
 
     def running(self):
         return dict(self._projects)
+
+    def pid(self, monitor):
+        proc = self._procs.get(monitor)
+        return proc.pid if proc is not None else None

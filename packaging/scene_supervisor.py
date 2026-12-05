@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from atelier.core import AtelierError, Paths, steam_libraries, workshop_items
 from atelier.playback_policy import query
 from atelier.renderers import RendererPool
-from atelier.supervisor import Supervisor
+from atelier.supervisor import Sampler, Supervisor
+from atelier.weight import WeightStore, weights_path
 
 
 def main():
@@ -28,7 +29,8 @@ def main():
     pool = RendererPool(renderer, assets, p.home / '.local/state/omarchy/wallpaper-engine',
                         p.home / '.local/state/atelier/renderers')
     supervisor = Supervisor(pool, query, p.cache, sys.stdout,
-                            projects=lambda: {item['project'] for item in workshop_items(p)})
+                            projects=lambda: {item['project'] for item in workshop_items(p)},
+                            sampler=Sampler(WeightStore(weights_path(p))))
     return supervisor.run(sys.stdin.fileno(), os.environ)
 
 

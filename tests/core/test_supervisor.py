@@ -42,7 +42,7 @@ class Query:
 
 class Pool:
     def __init__(self):
-        self.started, self.stopped, self.procs = [], [], {}
+        self.started, self.stopped, self.procs, self.pids = [], [], {}, {}
         self.fail = None
         self.busy = False
 
@@ -53,8 +53,13 @@ class Pool:
             raise AtelierError(self.fail)
         self.started.append((monitor, project))
         self.procs[monitor] = project
+        self.pids[monitor] = 1000 + len(self.started)
+
+    def pid(self, monitor):
+        return self.pids.get(monitor) if monitor in self.procs else None
 
     def stop(self, monitor, timeout=3.0):
+        self.pids.pop(monitor, None)
         if self.procs.pop(monitor, None) is not None:
             self.stopped.append(monitor)
 
@@ -69,8 +74,41 @@ class Pool:
         return {}
 
     def collect(self, monitor):
+        self.pids.pop(monitor, None)
         self.procs.pop(monitor, None)
         return 1
+
+
+class Store:
+    def __init__(self):
+        self.records = []
+
+    def record(self, project_id, vram_mib, cpu_pct, samples, now=None):
+        self.records.append((project_id, vram_mib, cpu_pct, samples))
+
+
+class FakeSampler:
+    """VRAM per pid (`vram_by_pid`, default `vram_mib`); ticks grow `step` per call."""
+    def __init__(self, vram_mib=400, step=50):
+        self.vram_mib, self.step, self.store = vram_mib, step, Store()
+        self.vram_by_pid = {}
+        self.error = None
+        self.measured = []      # (pids) of every vram call
+        self.count = 0
+
+    def tree(self, pid):
+        return {pid, pid + 1}
+
+    def vram(self, pids):
+        self.measured.append(frozenset(pids))
+        if self.error:
+            raise self.error
+        root = min(pids)
+        return self.vram_by_pid.get(root, self.vram_mib)
+
+    def ticks(self, pids):
+        self.count += 1
+        return self.count * self.step
 
 
 def lines(out):
@@ -383,6 +421,14 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(lines(self.out)[count:], [{'monitor': 'DP-1', 'state': 'live'}])
         self.assertEqual(len(self.pool.started), 1)
 
+    def test_no_sampler_no_sampling(self):
+        self.assertIsNone(self.s.tick())
+        self.want()
+        self.clock.t = 1.0
+        self.s.tick()
+        self.assertEqual(self.s.sampling, {})
+        self.assertIsNone(self.s.tick())
+
     def test_hyprland_reconnect_backs_off(self):
         runtime = Path(self.tmp.name) / 'run'
         sock_dir = runtime / 'hypr' / 'sig'
@@ -403,6 +449,135 @@ class SupervisorTests(unittest.TestCase):
         self.addCleanup(self.s.sock.close)
         self.assertEqual(self.query.calls, ['monitors', 'clients'])
         self.assertIsNone(self.s.tick())
+
+
+CPU = 50 / os.sysconf('SC_CLK_TCK') / 5.0 * 100
+
+
+class SamplingTests(unittest.TestCase):
+    def setUp(self):
+        self.clock, self.query, self.pool, self.out = Clock(), Query(), Pool(), io.StringIO()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.sampler = FakeSampler()
+        self.s = Supervisor(self.pool, self.query, Path(self.tmp.name), self.out,
+                            clock=self.clock, projects=lambda: {'/p/1', '/p/2'},
+                            sampler=self.sampler)
+
+    def want(self, project='/p/1', monitor='DP-1'):
+        self.s.handle_line(json.dumps({'cmd': 'want', 'monitor': monitor, 'project': project}))
+        return self.s.tick()
+
+    def run_to(self, end, step=5.0):
+        while self.clock.t + step <= end:
+            self.clock.t += step
+            self.s.tick()
+
+    def test_samples_every_five_seconds_for_thirty(self):
+        self.want()
+        self.run_to(35)
+        self.assertEqual(len(self.sampler.measured), 6)
+        self.assertEqual(self.sampler.store.records, [('1', 400, CPU, 6)])
+        self.assertEqual(self.s.sampling, {})
+        self.run_to(60)
+        self.assertEqual(len(self.sampler.measured), 6)
+        self.assertIsNone(self.s.tick())
+
+    def test_samples_whole_process_tree(self):
+        self.want()
+        self.run_to(5)
+        self.assertEqual(self.sampler.measured, [frozenset({1001, 1002})])
+
+    def test_tick_deadline_includes_next_sample(self):
+        self.want()
+        self.clock.t = 1.0
+        self.s.tick()
+        self.assertLessEqual(self.s.tick(), 4.0)
+        self.assertGreater(self.s.tick(), 0.0)
+
+    def test_stop_before_min_samples_records_nothing(self):
+        self.want()
+        self.run_to(10)
+        self.clock.t = 12
+        self.want('')
+        self.clock.t = 12 + STOP_GRACE
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, ['DP-1'])
+        self.run_to(40)
+        self.assertEqual(len(self.sampler.measured), 2)
+        self.assertEqual(self.sampler.store.records, [])
+        self.assertEqual(self.s.sampling, {})
+
+    def test_stop_after_three_samples_records_partial(self):
+        self.want()
+        self.run_to(15)
+        self.clock.t = 16
+        self.want('/p/2')  # switching project stops at once
+        self.assertEqual(self.sampler.store.records, [('1', 400, CPU, 3)])
+        self.assertEqual(self.s.sampling['DP-1']['project'], Path('/p/2'))
+
+    def test_monitor_removed_finalizes_before_stop(self):
+        self.want()
+        self.run_to(15)
+        self.query.monitors = []
+        self.s.handle_events(['monitorremoved'])
+        self.clock.t = 15.3
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, ['DP-1'])
+        self.assertEqual(self.sampler.store.records, [('1', 400, CPU, 3)])
+        self.assertEqual(self.s.sampling, {})
+
+    def test_invalid_vram_not_counted(self):
+        self.sampler.vram_mib = None
+        self.want()
+        self.run_to(35)
+        self.assertEqual(self.sampler.store.records, [])
+        self.assertEqual(self.s.sampling, {})
+
+    def test_sampler_errors_do_not_escape(self):
+        self.sampler.error = OSError('nvidia-smi')
+        self.want()
+        self.run_to(35)
+        self.assertEqual(len(self.sampler.measured), 6)
+        self.assertEqual(self.sampler.store.records, [])
+        self.sampler.error = ValueError('lixo')
+        self.want('/p/2')
+        self.run_to(70)
+        self.assertEqual(self.sampler.store.records, [])
+
+    def test_store_error_does_not_escape(self):
+        def broken(*args, **kwargs):
+            raise OSError('disco cheio')
+        self.sampler.store.record = broken
+        self.want()
+        self.run_to(35)
+        self.assertEqual(self.s.sampling, {})
+
+    def test_restart_resets_window(self):
+        self.sampler.vram_by_pid = {1001: 900, 1002: 300}
+        self.want()
+        self.run_to(10)
+        self.s.handle_exit('DP-1')  # crash at t=10, restarted at once
+        self.assertEqual(len(self.pool.started), 2)
+        self.assertEqual(self.sampler.store.records, [])
+        self.run_to(45)
+        self.assertEqual(self.sampler.store.records, [('1', 300, CPU, 6)])
+
+    def test_pid_change_discards_sample(self):
+        self.want()
+        self.run_to(10)
+        self.pool.pids['DP-1'] = 4242  # same monitor, other process
+        self.run_to(15)
+        self.assertEqual(len(self.sampler.measured), 2)
+        self.assertEqual(self.s.sampling, {})
+        self.assertEqual(self.sampler.store.records, [])
+
+    def test_shutdown_finalizes(self):
+        self.want()
+        self.run_to(20)
+        self.s.finish_sampling()
+        self.assertEqual(self.sampler.store.records, [('1', 400, CPU, 4)])
+        self.assertEqual(self.s.sampling, {})
 
 
 def write_exec(path, body):

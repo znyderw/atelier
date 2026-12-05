@@ -50,6 +50,15 @@ class RendererTests(unittest.TestCase):
         pool.start('DP-1', self.root / '9')  # lock is free again
         pool.stop('DP-1')
 
+    def test_pid_reports_running_process(self):
+        pool = self.pool()
+        self.assertIsNone(pool.pid('DP-1'))
+        pool.start('DP-1', self.root / '9')
+        self.assertEqual(pool.pid('DP-1'), next(iter(pool._procs.values())).pid)
+        self.assertIsNone(pool.pid('DP-9'))
+        pool.stop('DP-1')
+        self.assertIsNone(pool.pid('DP-1'))
+
     def test_stop_without_renderer_is_noop(self):
         self.pool().stop('DP-9')
 
