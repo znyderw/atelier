@@ -14,15 +14,7 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from atelier.core import Paths, steam_libraries, workshop_items, AtelierError
-
-
-def renderer_command(renderer,assets,screen,project):
-    # --silent: no wallpaper plays audio (D-004). --no-fullscreen-pause: the
-    # native pause is global and froze the other monitor; the per-monitor
-    # policy in playback_policy decides instead (D-003).
-    return [str(renderer),'--silent','--no-fullscreen-pause','--fps','30','--disable-mouse',
-            '--layer','background','--assets-dir',str(assets),'--scaling','fill',
-            '--screen-root',screen,'--bg',str(project)]
+from atelier.renderers import renderer_command  # noqa: F401 (re-exported)
 
 
 def main():
