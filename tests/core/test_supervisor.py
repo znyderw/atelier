@@ -1,0 +1,377 @@
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from atelier.core import AtelierError
+from atelier.supervisor import LIVE_AFTER, STOP_GRACE, Supervisor
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class Query:
+    def __init__(self):
+        self.calls = []
+        self.monitors = [{'id': 0, 'name': 'DP-1', 'activeWorkspace': {'id': 1}}]
+        self.clients = []
+        self.fail = False
+
+    def __call__(self, kind):
+        self.calls.append(kind)
+        if self.fail:
+            raise subprocess.CalledProcessError(1, 'hyprctl')
+        return self.monitors if kind == 'monitors' else self.clients
+
+
+class Pool:
+    def __init__(self):
+        self.started, self.stopped, self.procs = [], [], {}
+        self.fail = None
+
+    def start(self, monitor, project):
+        if self.fail:
+            raise AtelierError(self.fail)
+        self.started.append((monitor, project))
+        self.procs[monitor] = project
+
+    def stop(self, monitor, timeout=3.0):
+        if self.procs.pop(monitor, None) is not None:
+            self.stopped.append(monitor)
+
+    def stop_all(self):
+        for monitor in list(self.procs):
+            self.stop(monitor)
+
+    def running(self):
+        return dict(self.procs)
+
+    def fds(self):
+        return {}
+
+    def collect(self, monitor):
+        self.procs.pop(monitor, None)
+        return 1
+
+
+def lines(out):
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+WINDOW = {'mapped': True, 'hidden': False, 'monitor': 0, 'workspace': {'id': 1}}
+
+
+class SupervisorTests(unittest.TestCase):
+    def setUp(self):
+        self.clock, self.query, self.pool, self.out = Clock(), Query(), Pool(), io.StringIO()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.s = Supervisor(self.pool, self.query, Path(self.tmp.name), self.out,
+                            clock=self.clock, projects=lambda: {'/p/1', '/p/2'})
+
+    def want(self, project='/p/1', monitor='DP-1'):
+        self.s.handle_line(json.dumps({'cmd': 'want', 'monitor': monitor, 'project': project}))
+        self.s.tick()
+
+    def test_want_on_free_monitor_starts_and_reports_live(self):
+        self.want()
+        self.assertEqual(self.pool.started, [('DP-1', Path('/p/1'))])
+        self.assertNotIn({'monitor': 'DP-1', 'state': 'live'}, lines(self.out))
+        self.assertAlmostEqual(self.s.tick(), LIVE_AFTER)
+        self.clock.t = 1.0
+        self.s.tick()
+        self.assertIn({'monitor': 'DP-1', 'state': 'live'}, lines(self.out))
+
+    def test_covered_for_hold_reports_still_then_stops(self):
+        self.want()
+        self.clock.t = 2.0
+        self.query.clients = [WINDOW]
+        self.s.handle_events(['openwindow'])
+        self.clock.t = 2.3
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, [])
+        self.clock.t = 7.29
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, [])
+        self.clock.t = 7.3
+        self.s.tick()
+        self.assertEqual(lines(self.out)[-1], {'monitor': 'DP-1', 'state': 'still', 'still': ''})
+        self.assertEqual(self.pool.stopped, [])
+        self.assertAlmostEqual(self.s.tick(), STOP_GRACE)
+        self.clock.t = 7.3 + STOP_GRACE
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, ['DP-1'])
+        self.assertIsNone(self.s.tick())
+
+    def test_still_uses_cached_capture(self):
+        capture = Path(self.tmp.name) / 'scene-stills' / '1.png'
+        capture.parent.mkdir()
+        capture.write_bytes(b'png')
+        self.want()
+        self.s.handle_line('{"cmd":"suspend"}')
+        self.s.tick()
+        self.assertIn({'monitor': 'DP-1', 'state': 'still', 'still': str(capture)}, lines(self.out))
+
+    def test_burst_of_events_queries_once(self):
+        self.s.handle_events(['openwindow'] * 20)
+        self.clock.t += .3
+        self.s.tick()
+        self.assertEqual(self.query.calls, ['monitors', 'clients'])
+
+    def test_events_are_debounced(self):
+        self.s.handle_events(['openwindow'])
+        self.assertAlmostEqual(self.s.tick(), .3)
+        self.assertEqual(self.query.calls, [])
+
+    def test_idle_has_no_deadline(self):
+        self.assertIsNone(self.s.tick())
+        self.want()
+        self.clock.t = 1.0
+        self.s.tick()
+        self.assertIsNone(self.s.tick())
+
+    def test_query_failure_keeps_state(self):
+        self.want()
+        self.query.fail = True
+        self.s.handle_events(['monitorremoved'])
+        self.clock.t = 1.0
+        self.s.tick()
+        self.assertEqual(self.pool.running(), {'DP-1': Path('/p/1')})
+
+    def test_suspend_stops_everything_resume_restarts(self):
+        self.query.monitors.append({'id': 1, 'name': 'HDMI-A-1', 'activeWorkspace': {'id': 6}})
+        self.want('/p/1', 'DP-1')
+        self.want('/p/2', 'HDMI-A-1')
+        self.s.handle_line('{"cmd":"suspend"}')
+        self.s.tick()
+        states = [l for l in lines(self.out) if l.get('state') == 'still']
+        self.assertEqual({l['monitor'] for l in states}, {'DP-1', 'HDMI-A-1'})
+        self.clock.t = STOP_GRACE
+        self.s.tick()
+        self.assertEqual(sorted(self.pool.stopped), ['DP-1', 'HDMI-A-1'])
+        self.s.handle_line('{"cmd":"status"}')
+        self.assertTrue(lines(self.out)[-1]['status']['suspended'])
+        self.s.handle_line('{"cmd":"resume"}')
+        self.s.tick()
+        self.assertEqual(len(self.pool.started), 4)
+        self.s.handle_line('{"cmd":"status"}')
+        self.assertEqual(lines(self.out)[-1], {'status': {
+            'suspended': False, 'wants': {'DP-1': '/p/1', 'HDMI-A-1': '/p/2'},
+            'live': ['DP-1', 'HDMI-A-1']}})
+
+    def test_monitor_removed_stops_without_waiting(self):
+        self.want()
+        self.query.monitors = []
+        self.s.handle_events(['monitorremoved'])
+        self.clock.t = .3
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, ['DP-1'])
+        self.query.monitors = [{'id': 0, 'name': 'DP-1', 'activeWorkspace': {'id': 1}}]
+        self.s.handle_events(['monitoradded'])
+        self.clock.t = .6
+        self.s.tick()
+        self.assertEqual(len(self.pool.started), 2)
+
+    def test_clearing_want_stops_and_new_project_switches(self):
+        self.want('/p/1')
+        self.want('/p/2')
+        self.assertEqual(self.pool.started, [('DP-1', Path('/p/1')), ('DP-1', Path('/p/2'))])
+        self.assertEqual(self.pool.stopped, ['DP-1'])
+        self.want('')
+        self.clock.t = STOP_GRACE
+        self.s.tick()
+        self.assertEqual(self.pool.stopped, ['DP-1', 'DP-1'])
+        self.assertEqual(self.pool.running(), {})
+
+    def test_rejects_bad_input_and_keeps_running(self):
+        for bad in ['{', '{"cmd":"want","monitor":"DP 1","project":"/p/1"}',
+                    '{"cmd":"want","monitor":"DP-1","project":"/etc"}', '{"cmd":"rm"}']:
+            self.s.handle_line(bad)
+        self.s.tick()
+        self.assertEqual(len([l for l in lines(self.out) if 'error' in l]), 4)
+        self.assertEqual(self.pool.started, [])
+        self.want()
+        self.assertEqual(self.pool.started, [('DP-1', Path('/p/1'))])
+
+    def test_unknown_project_refreshes_once(self):
+        known = [{'/p/1'}, {'/p/1', '/p/new'}]
+        calls = []
+
+        def projects():
+            calls.append(1)
+            return known[min(len(calls), 2) - 1]
+
+        s = Supervisor(self.pool, self.query, Path(self.tmp.name), self.out,
+                       clock=self.clock, projects=projects)
+        s.handle_line('{"cmd":"want","monitor":"DP-1","project":"/p/1"}')
+        s.handle_line('{"cmd":"want","monitor":"DP-1","project":"/p/new"}')
+        self.assertEqual(len(calls), 2)
+        s.handle_line('{"cmd":"want","monitor":"DP-1","project":"/p/x"}')
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len([l for l in lines(self.out) if 'error' in l]), 1)
+
+    def test_crash_loop_gives_up_after_three(self):
+        self.want()
+        for i in range(4):
+            self.clock.t = 1.0 + i
+            self.s.handle_exit('DP-1')
+        self.assertEqual(len(self.pool.started), 4)
+        errors = [l for l in lines(self.out) if 'error' in l]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]['monitor'], 'DP-1')
+        self.assertEqual(lines(self.out)[-1]['state'], 'still')
+        self.s.handle_events(['openwindow'])
+        self.clock.t = 10
+        self.s.tick()
+        self.assertEqual(len(self.pool.started), 4)
+        self.want()
+        self.assertEqual(len(self.pool.started), 5)
+
+    def test_crashes_spread_over_time_keep_restarting(self):
+        self.want()
+        for i in range(6):
+            self.clock.t = 1.0 + 25 * i
+            self.s.handle_exit('DP-1')
+        self.assertEqual(len(self.pool.started), 7)
+        self.assertFalse([l for l in lines(self.out) if 'error' in l])
+
+    def test_start_failure_reports_error_and_still(self):
+        self.pool.fail = 'Já existe um renderizador Atelier neste monitor.'
+        self.want()
+        out = lines(self.out)
+        self.assertEqual(out[0], {'error': self.pool.fail, 'monitor': 'DP-1'})
+        self.assertEqual(out[1], {'monitor': 'DP-1', 'state': 'still', 'still': ''})
+        self.assertIsNone(self.s.tick())
+
+    def test_hyprland_reconnect_backs_off(self):
+        runtime = Path(self.tmp.name) / 'run'
+        sock_dir = runtime / 'hypr' / 'sig'
+        sock_dir.mkdir(parents=True)
+        env = {'XDG_RUNTIME_DIR': str(runtime), 'HYPRLAND_INSTANCE_SIGNATURE': 'sig'}
+        self.s.connect_events(env)
+        self.assertIsNone(self.s.sock)
+        self.assertAlmostEqual(self.s.tick(), 1.0)
+        self.clock.t = 1.0
+        self.assertAlmostEqual(self.s.tick(), 2.0)
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(server.close)
+        server.bind(str(sock_dir / '.socket2.sock'))
+        server.listen(1)
+        self.clock.t = 3.0
+        self.s.tick()
+        self.assertIsNotNone(self.s.sock)
+        self.addCleanup(self.s.sock.close)
+        self.assertEqual(self.query.calls, ['monitors', 'clients'])
+        self.assertIsNone(self.s.tick())
+
+
+def write_exec(path, body):
+    path.write_text(body)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+
+
+class SupervisorProcessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        home, bin_dir, runtime = root / 'home', root / 'bin', root / 'run'
+        steam = home / '.local/share/Steam/steamapps'
+        self.project = steam / 'workshop/content/431960/123'
+        self.project.mkdir(parents=True)
+        (self.project / 'project.json').write_text('{"type":"scene","preview":"preview.jpg"}')
+        (self.project / 'preview.jpg').write_bytes(b'jpg')
+        (steam / 'common/wallpaper_engine/assets').mkdir(parents=True)
+        bin_dir.mkdir()
+        write_exec(bin_dir / 'hyprctl', '#!/bin/sh\nif [ "$2" = monitors ]; then\n'
+                   'echo \'[{"id":0,"name":"DP-1","activeWorkspace":{"id":1}}]\'\n'
+                   'else echo "[]"; fi\n')
+        self.pidfile = root / 'renderer.pid'
+        write_exec(bin_dir / 'fake-wpe', f'#!{sys.executable}\nimport os, time\n'
+                   f'open({str(self.pidfile)!r}, "w").write(str(os.getpid()))\ntime.sleep(60)\n')
+        (runtime / 'hypr/sig').mkdir(parents=True)
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(self.server.close)
+        self.server.bind(str(runtime / 'hypr/sig/.socket2.sock'))
+        self.server.listen(4)
+        self.env = dict(os.environ, HOME=str(home), PATH=f'{bin_dir}:{os.environ["PATH"]}',
+                        XDG_RUNTIME_DIR=str(runtime), HYPRLAND_INSTANCE_SIGNATURE='sig',
+                        ATELIER_RENDERER=str(bin_dir / 'fake-wpe'))
+        self.proc = subprocess.Popen([sys.executable, str(ROOT / 'packaging/scene_supervisor.py')],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     env=self.env, text=True)
+        self.addCleanup(self.cleanup)
+        self.proc.stdin.write(json.dumps({'cmd': 'want', 'monitor': 'DP-1',
+                                          'project': str(self.project)}) + '\n')
+        self.proc.stdin.flush()
+        self.renderer = self.wait_renderer()
+
+    def cleanup(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+        for stream in (self.proc.stdin, self.proc.stdout):
+            try:
+                stream.close()
+            except OSError:
+                pass
+        if self.pidfile.exists() and self.alive(self.renderer):
+            os.kill(self.renderer, 9)
+
+    def wait_renderer(self):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if self.pidfile.exists() and self.pidfile.read_text():
+                return int(self.pidfile.read_text())
+            if self.proc.poll() is not None:
+                break
+            time.sleep(.05)
+        self.fail('renderer falso não iniciou')
+
+    @staticmethod
+    def alive(pid):
+        try:
+            with open(f'/proc/{pid}/stat') as handle:
+                return not handle.read().rsplit(') ', 1)[1].startswith('Z')
+        except (OSError, IndexError):
+            return False
+
+    def wait_gone(self, pid, timeout=3):
+        deadline = time.monotonic() + timeout
+        while self.alive(pid) and time.monotonic() < deadline:
+            time.sleep(.05)
+        return not self.alive(pid)
+
+    def test_renderer_dies_when_supervisor_is_killed(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.assertTrue(self.wait_gone(self.renderer))
+
+    def test_closing_stdin_exits_cleanly(self):
+        self.assertEqual(json.loads(self.proc.stdout.readline()), {'monitor': 'DP-1', 'state': 'live'})
+        self.proc.stdin.close()
+        self.assertEqual(self.proc.wait(timeout=8), 0)
+        self.assertTrue(self.wait_gone(self.renderer, timeout=1))
+
+    def test_sigterm_exits_cleanly(self):
+        self.proc.terminate()
+        self.assertEqual(self.proc.wait(timeout=8), 0)
+        self.assertTrue(self.wait_gone(self.renderer, timeout=1))
+
+
+if __name__ == '__main__':
+    unittest.main()
