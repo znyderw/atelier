@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.znyderw.atelier-background",
+  "name": "Atelier Background",
+  "version": "0.1.0",
+  "author": "znyderw (derived from John Holloway's Per-Monitor Background)",
+  "license": "MIT",
+  "description": "Per-monitor backgrounds with Workshop scenes and videos driven by a single Atelier scene supervisor.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Background.qml"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.background"
+  }
+}

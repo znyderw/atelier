@@ -13,7 +13,7 @@ TestCase {
 
     // Atelier bridge v1. The existing background plugin remains the sole player owner.
     function atelierCapabilities(): string {
-      return JSON.stringify({ version: 1, apply: true, busy: paletteProc.running || root.pendingPalette !== "", paletteExit: root.atelierPaletteExit })
+      return JSON.stringify({ version: 1, apply: true, busy: paletteProc.running || root.pendingPalette !== "", paletteExit: root.atelierPaletteExit, engine: "supervisor" })
     }
 
     function atelierApply(screenName: string, payload: string): string {
