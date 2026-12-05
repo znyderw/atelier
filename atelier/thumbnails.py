@@ -12,8 +12,9 @@ class ThumbnailCache:
     def __init__(self,directory,run=None): self.directory=Path(directory); self._run=run
     def _exec(self,*args,**kw): return (self._run or subprocess.run)(*args,**kw)
     def _vips(self,source,target):
-        tmp=self.directory/(target.stem+'.vips.tmp.png')
+        tmpdir=self.directory/'tmp'; tmp=tmpdir/(target.stem+'.png')
         try:
+            tmpdir.mkdir(parents=True,exist_ok=True)
             self._exec(['vipsthumbnail',str(source),'--smartcrop','attention','-s','640x360','-o',str(tmp)],
                 capture_output=True,check=True,timeout=15)
             with open(tmp,'rb') as handle:
@@ -39,8 +40,12 @@ class ThumbnailCache:
         self.prune()
         return target
     def prune(self,limit=256*1024*1024):
-        entries=sorted(self.directory.glob('*.png'),key=lambda p:p.stat().st_mtime)
-        size=sum(p.stat().st_size for p in entries)
-        for path in entries:
+        entries=[]
+        for path in self.directory.glob('*.png'):
+            try: info=path.stat()
+            except FileNotFoundError: continue
+            entries.append((info.st_mtime,info.st_size,path))
+        entries.sort(key=lambda e:e[0]); size=sum(e[1] for e in entries)
+        for _,length,path in entries:
             if size<=limit: break
-            size-=path.stat().st_size; path.unlink(missing_ok=True)
+            size-=length; path.unlink(missing_ok=True)

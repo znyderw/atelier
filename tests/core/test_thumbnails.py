@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zlib
 from pathlib import Path
 
@@ -73,6 +74,31 @@ class ThumbnailTests(unittest.TestCase):
         path = ThumbnailCache(self.cache_dir).get(src)
         w, h = struct.unpack('>II', path.read_bytes()[16:24])
         self.assertEqual((w, h), (640, 360))
+
+    def test_vips_invalid_output_falls_back_and_cleans_tmp(self):
+        def run(argv, **kw):
+            if argv[0] == 'vipsthumbnail':
+                Path(argv[argv.index('-o') + 1]).write_bytes(b'not a png')
+                return subprocess.CompletedProcess(argv, 0, b'', b'')
+            return subprocess.CompletedProcess(argv, 0, tiny_png(), b'')
+        cache = ThumbnailCache(self.cache_dir, run=run)
+        path = cache.get(self.source)
+        self.assertEqual(path.read_bytes(), tiny_png())
+        self.assertEqual(list((self.cache_dir / 'tmp').glob('*')), [])
+
+    def test_prune_ignores_tmp_dir_and_vanishing_files(self):
+        (self.cache_dir / 'tmp').mkdir()
+        inflight = self.cache_dir / 'tmp' / 'x.png'; inflight.write_bytes(b'x' * 100)
+        a = self.cache_dir / 'a.png'; a.write_bytes(b'a' * 10)
+        b = self.cache_dir / 'b.png'; b.write_bytes(b'b' * 10)
+        cache = ThumbnailCache(self.cache_dir)
+        real = Path.stat
+        def stat(self_, *args, **kw):
+            if self_.name == 'a.png': raise FileNotFoundError(str(self_))
+            return real(self_, *args, **kw)
+        with unittest.mock.patch.object(Path, 'stat', stat):
+            cache.prune(limit=0)
+        self.assertTrue(inflight.exists()); self.assertFalse(b.exists())
 
 
 if __name__ == '__main__':
