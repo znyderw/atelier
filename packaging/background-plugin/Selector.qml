@@ -70,14 +70,6 @@ Item {
     onClicked: selector.dismissed()
   }
 
-  WheelHandler {
-    onWheel: function(event) {
-      var w = Sel.wheel(selector.wheelAcc, event.angleDelta.y + event.angleDelta.x)
-      selector.wheelAcc = w.acc
-      if (w.steps !== 0) selector.select(selector.currentIndex + w.steps)
-    }
-  }
-
   Item {
     id: stage
     anchors.verticalCenter: parent.verticalCenter
@@ -106,6 +98,17 @@ Item {
       highlightMoveVelocity: -1
       boundsBehavior: Flickable.StopAtBounds
       onCurrentIndexChanged: if (selector.currentIndex !== currentIndex) selector.currentIndex = currentIndex
+
+      // Inside the ListView so it runs before the Flickable's own wheel handling;
+      // both orientations (the default is vertical only).
+      WheelHandler {
+        orientation: Qt.Horizontal | Qt.Vertical
+        onWheel: function(event) {
+          var w = Sel.wheel(selector.wheelAcc, event.angleDelta.y + event.angleDelta.x)
+          selector.wheelAcc = w.acc
+          if (w.steps !== 0) selector.select(selector.currentIndex + w.steps)
+        }
+      }
 
       delegate: Item {
         id: card

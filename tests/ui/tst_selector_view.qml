@@ -102,5 +102,36 @@ Item {
             mouseWheel(sel, 800, 450, 0, 120)
             compare(sel.currentIndex, 1)
         }
+
+        function test_one_step_per_wheel_click() {
+            sel.currentIndex = 0
+            mouseWheel(sel, 800, 450, 0, -120)
+            compare(sel.currentIndex, 1)
+            sel.currentIndex = 0
+            mouseWheel(sel, 800, 450, -120, 0)
+            compare(sel.currentIndex, 1)
+        }
+
+        function test_horizontal_wheel_over_cards() {
+            mouseWheel(sel, 800, 450, -120, 0)
+            compare(sel.currentIndex, 2)
+            mouseWheel(sel, 800, 450, 120, 0)
+            compare(sel.currentIndex, 1)
+        }
+
+        function test_gif_on_center_card() {
+            var old = sel.items
+            sel.items = [
+                { id: 'a', name: 'Alfa', kind: 'Estático', thumb: '/nonexistent/a.png', anim: '' },
+                { id: 'g', name: 'Gif', kind: 'Cena', thumb: '/nonexistent/g.png', anim: '/nonexistent/g.gif' }
+            ]
+            sel.currentIndex = 1
+            tryCompare(sel, 'currentIndex', 1)
+            compare(activeGifs(), 1)
+            compare(activeVideos(), 0)
+            keyClick(Qt.Key_Left)
+            compare(activeGifs(), 0)
+            sel.items = old
+        }
     }
 }
