@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Compatibility entry point: preserve the legacy owner and add Steam libraries.
+"""Integration entry point: `render <project> <monitor>` and `palette <path>`.
 
-Called by the existing plugin, never by the GUI. The plugin serializes player
+Called by the background plugin, never by the GUI. The plugin serializes player
 lifecycle for each monitor. A process lock prevents two bridge renderers for the
 same monitor. No Workshop files are modified.
 """
 import fcntl
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,11 +17,7 @@ from atelier.renderers import renderer_command  # noqa: F401 (re-exported)
 
 
 def main():
-    p=Paths(); source=p.helper/'picker.py'
-    spec=importlib.util.spec_from_file_location('atelier_old_picker',source)
-    module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-    # Legacy control imports palette by its sibling name.
-    sys.path.insert(0,str(p.helper))
+    p=Paths()
     action=sys.argv[1] if len(sys.argv)>1 else ''
     if action=='render' and len(sys.argv)==4:
         project=Path(sys.argv[2]).resolve(); screen=sys.argv[3]
@@ -38,9 +33,6 @@ def main():
         assets=next((library/'steamapps/common/wallpaper_engine/assets' for library in libraries
                      if (library/'steamapps/common/wallpaper_engine/assets').is_dir()),None)
         if not assets: raise AtelierError('Assets do Wallpaper Engine não encontrados.')
-        module.STEAM=Path(match['library'])/'steamapps'
-        # Legacy function uses STEAM for both project validation and assets; implement
-        # identical args here when assets are in a different library.
         renderer=__import__('shutil').which('linux-wallpaperengine')
         if not renderer: raise AtelierError('linux-wallpaperengine ausente.')
         log=p.home/'.local/state/omarchy/wallpaper-engine'/(screen+'.log'); log.parent.mkdir(parents=True,exist_ok=True)
@@ -48,8 +40,6 @@ def main():
             os.dup2(stream.fileno(),1); os.dup2(stream.fileno(),2)
         from atelier.playback_policy import run_renderer
         return run_renderer(renderer_command(renderer,assets,screen,project), screen)
-    elif action=='pick' and len(sys.argv) in (2,3):
-        module.pick(sys.argv[2] if len(sys.argv)==3 else '')
     elif action=='palette' and len(sys.argv)==3:
         from atelier.service import Service
         from atelier.core import Store, Desktop, digest

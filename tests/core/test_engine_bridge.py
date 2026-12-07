@@ -1,7 +1,9 @@
 import importlib.util
 from pathlib import Path
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,9 +43,22 @@ class RendererCommand(unittest.TestCase):
 
 
 class BridgeEntry(unittest.TestCase):
-    def run_bridge(self, *args):
+    def run_bridge(self, *args, home=None):
+        env = dict(os.environ, HOME=home) if home else None
         return subprocess.run([sys.executable, str(ROOT / 'packaging/engine_bridge.py'), *args],
-                              capture_output=True, text=True, timeout=20)
+                              capture_output=True, text=True, timeout=20, env=env)
+
+    def test_pick_is_no_longer_an_action(self):
+        result = self.run_bridge('pick')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Operação de integração inválida.', result.stderr)
+
+    def test_does_not_depend_on_legacy_picker_module(self):
+        with tempfile.TemporaryDirectory() as home:
+            self.assertFalse((Path(home) / '.local/share/omarchy-wallpaper-engine/picker.py').exists())
+            result = self.run_bridge('render', '/etc', 'DP-1', home=home)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Projeto fora das bibliotecas Steam reconhecidas.', result.stderr)
 
     def test_rejects_unknown_action(self):
         result = self.run_bridge('format-disk')
