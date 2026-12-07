@@ -7,12 +7,13 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 try:
     from PySide6.QtCore import QUrl, QSize, QEventLoop, QTimer
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
-    from atelier.qt import Backend, Images
+    from atelier.qt import Backend, Images, Explorer
     AVAILABLE=True
 except ImportError:
     AVAILABLE=False
@@ -88,3 +89,65 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(replies[1][0],8); self.assertIsNone(replies[1][1]); self.assertTrue(replies[1][2])
                 self.assertEqual(messages,[]); self.assertFalse(any(busy)); self.assertFalse(backend.busy)
             finally: backend.close()
+
+    def _wait(self,signal,count=1):
+        app=QGuiApplication.instance() or QGuiApplication([])
+        got=[]; loop=QEventLoop()
+        def slot(*args):
+            got.append(args)
+            if len(got)==count: loop.quit()
+        signal.connect(slot)
+        return got,loop,slot
+
+    def _run(self,signal,call):
+        got,loop,_=self._wait(signal)
+        call()
+        deadline=QTimer(); deadline.setSingleShot(True); deadline.timeout.connect(loop.quit); deadline.start(20000)
+        if not got: loop.exec()
+        deadline.stop()
+        self.assertEqual(len(got),1)
+        return got[0]
+
+    def test_explorer_workshop_signal(self):
+        from atelier.core import Paths
+        from atelier.workshop import WorkshopError
+        QGuiApplication.instance() or QGuiApplication([])
+        with tempfile.TemporaryDirectory() as temp:
+            paths=Paths(home=Path(temp)/'home',stock=Path(temp)/'stock',data=Path(temp)/'data')
+            explorer=Explorer(paths)
+            try:
+                item={'id':'1','title':'a'}
+                with patch('atelier.workshop.load_key',return_value='TESTKEY123'),\
+                     patch('atelier.workshop.query',return_value={'items':[item],'cursor':None,'total':7}):
+                    r=self._run(explorer.workshopResults,lambda:explorer.searchWorkshop(5,'populares','todos','','*'))
+                self.assertEqual(r,(5,[item],'',7,'',''))
+                with patch('atelier.workshop.load_key',side_effect=WorkshopError('sem chave da steam.',code='nokey')):
+                    r=self._run(explorer.workshopResults,lambda:explorer.searchWorkshop(6,'populares','todos','','*'))
+                self.assertEqual((r[0],r[1],r[4]),(6,[],'nokey'))
+                with patch('atelier.workshop.load_key',return_value='TESTKEY123'),\
+                     patch('atelier.workshop.query',side_effect=RuntimeError('https://x/?key=TESTKEY123')):
+                    r=self._run(explorer.workshopResults,lambda:explorer.searchWorkshop(7,'populares','todos','','*'))
+                self.assertEqual(r[5],'algo deu errado. tente de novo.'); self.assertEqual(r[4],'error')
+                log=(paths.data/'atelier.log').read_text()
+                self.assertNotIn('TESTKEY123',log); self.assertIn('RuntimeError',log)
+            finally: explorer.close()
+
+    def test_explorer_themes_and_install(self):
+        from atelier.core import Paths
+        QGuiApplication.instance() or QGuiApplication([])
+        with tempfile.TemporaryDirectory() as temp:
+            paths=Paths(home=Path(temp)/'home',stock=Path(temp)/'stock',data=Path(temp)/'data')
+            explorer=Explorer(paths)
+            try:
+                themes=[{'id':'a','folder':'batroun','name':'Batroun','repo':'https://github.com/x/omarchy-batroun-theme','thumb':''},
+                        {'id':'b','folder':'other','name':'Other','repo':'https://github.com/x/omarchy-other-theme','thumb':''}]
+                with patch('atelier.omarchy_themes.list_themes',return_value=themes),\
+                     patch('atelier.omarchy_themes.installed',side_effect=lambda p,f:f=='batroun'):
+                    r=self._run(explorer.themeResults,lambda:explorer.loadThemes(3,False))
+                self.assertEqual(r[0],3); self.assertEqual(r[2],'')
+                self.assertEqual([t['installed'] for t in r[1]],[True,False])
+                repo=themes[0]['repo']
+                with patch('atelier.omarchy_themes.install_theme',return_value='batroun'):
+                    r=self._run(explorer.themeInstalled,lambda:explorer.installTheme(repo))
+                self.assertEqual(r,(repo,'batroun',''))
+            finally: explorer.close()

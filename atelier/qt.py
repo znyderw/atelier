@@ -4,6 +4,8 @@ import json
 import traceback
 from pathlib import Path
 from PySide6.QtCore import QObject, Property, Signal, Slot
+from . import omarchy_themes, workshop
+from .core import AtelierError
 from .service import Service
 
 class Backend(QObject):
@@ -70,6 +72,57 @@ class Backend(QObject):
         if result is not None: self._adopt(result)
         self._pending-=1; self._busy=self._pending>0; self.changed.emit()
         self.message.emit(error or 'Operação concluída.')
+
+    def close(self): self.pool.shutdown(wait=True,cancel_futures=True)
+
+GENERIC_ERROR='algo deu errado. tente de novo.'
+
+class Explorer(QObject):
+    """Workshop search and Omarchy themes for the Explorar page, on its own single-thread queue."""
+    workshopResults=Signal(int,list,str,int,str,str)
+    themeResults=Signal(int,list,str)
+    themeInstalled=Signal(str,str,str)
+    def __init__(self,paths):
+        super().__init__()
+        self.paths=paths; self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='atelier-explorar')
+
+    def _unexpected(self,exc):
+        try:
+            log=self.paths.data/'atelier.log'; log.parent.mkdir(parents=True,exist_ok=True)
+            with log.open('a') as stream: stream.write(f'explorar: {type(exc).__name__}\n')
+        except OSError: pass
+        return GENERIC_ERROR
+
+    @Slot(int,str,str,str,str)
+    def searchWorkshop(self,requestId,sort,kind,text,cursor):
+        def work():
+            try:
+                key=workshop.load_key(self.paths)
+                page=workshop.query(key,sort=sort,kind=kind,text=text,cursor=cursor or '*')
+                self.workshopResults.emit(requestId,page['items'],page['cursor'] or '',page['total'],'','')
+            except workshop.WorkshopError as exc: self.workshopResults.emit(requestId,[],'',0,exc.code,str(exc))
+            except AtelierError as exc: self.workshopResults.emit(requestId,[],'',0,'error',str(exc))
+            except Exception as exc: self.workshopResults.emit(requestId,[],'',0,'error',self._unexpected(exc))
+        self.pool.submit(work)
+
+    @Slot(int,bool)
+    def loadThemes(self,requestId,refresh):
+        def work():
+            try:
+                items=[dict(t,installed=omarchy_themes.installed(self.paths,t['folder']))
+                       for t in omarchy_themes.list_themes(self.paths,refresh=refresh)]
+                self.themeResults.emit(requestId,items,'')
+            except AtelierError as exc: self.themeResults.emit(requestId,[],str(exc))
+            except Exception as exc: self.themeResults.emit(requestId,[],self._unexpected(exc))
+        self.pool.submit(work)
+
+    @Slot(str)
+    def installTheme(self,repo):
+        def work():
+            try: self.themeInstalled.emit(repo,omarchy_themes.install_theme(self.paths,repo),'')
+            except AtelierError as exc: self.themeInstalled.emit(repo,'',str(exc))
+            except Exception as exc: self.themeInstalled.emit(repo,'',self._unexpected(exc))
+        self.pool.submit(work)
 
     def close(self): self.pool.shutdown(wait=True,cancel_futures=True)
 

@@ -54,6 +54,11 @@ def main():
         engine.addImageProvider('atelier',images)
         backend=Backend(service,images)
         engine.rootContext().setContextProperty('atelierBackend',backend)
+    explorer=None
+    if not args.demo:
+        from atelier.qt import Explorer
+        explorer=Explorer(paths); app.aboutToQuit.connect(explorer.close)
+    engine.rootContext().setContextProperty('atelierExplorer',explorer)
     print(f'Python {sys.version.split()[0]} | PySide6 {PySide6.__version__} | Qt {qVersion()} | {app.platformName()}',flush=True)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).parent/('ui/Main.qml' if args.classic else 'ui/front/Front.qml'))))
     if not engine.rootObjects(): return 1
