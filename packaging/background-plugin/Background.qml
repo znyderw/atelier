@@ -583,13 +583,9 @@ Item {
       required property var modelData
 
       screen: modelData
-      visible: !remapGuard.remapping
+      // Omarchy 4.6 removed ScreenMoveRemap (stock background no longer uses it).
+      visible: true
       anchors { top: true; bottom: true; left: true; right: true }
-
-      ScreenMoveRemap {
-        id: remapGuard
-        window: panel
-      }
       color: "transparent"
       // Keep render updates enabled. The background layer has been observed to
       // lose its committed buffer while parked with updatesEnabled=false,
