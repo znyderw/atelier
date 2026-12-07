@@ -43,15 +43,14 @@ def _params(key, sort, kind, text, cursor):
 
 def _thumb_ok(url):
     parts = urlparse(url)
-    host = parts.hostname or ''
-    return parts.scheme == 'https' and (host == 'steamusercontent.com' or host.endswith('.steamusercontent.com'))
+    return parts.scheme == 'https' and parts.hostname == 'images.steamusercontent.com'
 
 
 def _clean(raw):
     if not isinstance(raw, dict) or raw.get('result') != 1 or raw.get('banned'): return None
     wid = str(raw.get('publishedfileid', ''))
     thumb = str(raw.get('preview_url', ''))
-    if not wid.isdigit() or not _thumb_ok(thumb): return None
+    if not (wid.isascii() and wid.isdigit()) or not _thumb_ok(thumb): return None
     tags = [str(t.get('tag', '')).strip() for t in raw.get('tags') or [] if isinstance(t, dict)]
     lower = [t.lower() for t in tags]
     if 'everyone' not in lower: return None

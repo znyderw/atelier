@@ -77,6 +77,9 @@ class Query(unittest.TestCase):
                  item(result=2), item(banned=True), item(publishedfileid='12a'),
                  item(preview_url='http://images.steamusercontent.com/ugc/1/'),
                  item(preview_url='https://evil.example/ugc/1/'),
+                 item(preview_url='https://cdn.steamusercontent.com/ugc/1/'),
+                 item(preview_url='https://steamusercontent.com/ugc/1/'),
+                 item(publishedfileid='12\u00b2'),
                  item(tags=tags('Scene', 'Game')),
                  item(tags=tags('Everyone', 'Game'))]
         out = query('TESTKEY123', opener=Recorder(body(items)))
