@@ -34,6 +34,7 @@ QtObject {
     function duplicateTheme(item,name) { call('duplicateTheme',{id:item.id,name:name}) }
     function renameTheme(item,name) { call('renameTheme',{id:item.id,name:name}) }
     function removeTheme(id) { call('removeTheme',{id:id}) }
+    function removeUserTheme(id) { call('removeUserTheme',{id:id}) }
     function saveTheme(name) { call('saveTheme',{name:name}) }
     function importImage(url) { call('import',{path:decodeURIComponent(String(url).replace(/^file:\/\//,''))}) }
     function removeWallpaper(id) { call('remove',{id:id}) }

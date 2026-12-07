@@ -114,6 +114,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter; spacing: 26
             FTab { text: 'wallhaven'; active: page.source === 'wallhaven'; accent: Style.cyan; onClicked: page.source = 'wallhaven' }
             FTab { text: 'workshop'; active: false; accent: Style.cyan; onClicked: { page.source = 'workshop'; page.selected = null } }
+            FTab { text: 'temas'; active: false; accent: Style.cyan; onClicked: { page.source = 'temas'; page.selected = null } }
             Text { visible: page.source === 'wallhaven'; text: '//'; color: Style.dim; font.family: Style.mono; font.pixelSize: 12 }
             FTab { visible: page.source === 'wallhaven'; text: 'populares'; active: page.mode === 'toplist'; accent: 'transparent'; onClicked: page.setMode('toplist') }
             FTab { visible: page.source === 'wallhaven'; text: 'recentes'; active: page.mode === 'date_added'; accent: 'transparent'; onClicked: page.setMode('date_added') }
@@ -190,6 +191,15 @@ FocusScope {
         anchors.fill: parent
         session: page.session; app: page.app; pending: page.pending; expired: page.expired
         active: page.active && page.source === 'workshop'
+        onSourceRequested: function(name) { page.source = name }
+    }
+
+    ThemesView {
+        id: themes
+        visible: page.source === 'temas'
+        anchors.fill: parent
+        session: page.session; app: page.app
+        active: page.active && page.source === 'temas'
         onSourceRequested: function(name) { page.source = name }
     }
 

@@ -88,6 +88,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter; spacing: 26
             FTab { text: 'wallhaven'; active: false; accent: Style.cyan; onClicked: page.sourceRequested('wallhaven') }
             FTab { text: 'workshop'; active: true; accent: Style.cyan }
+            FTab { text: 'temas'; active: false; accent: Style.cyan; onClicked: page.sourceRequested('temas') }
             Text { visible: page.explorer !== null; text: '//'; color: Style.dim; font.family: Style.mono; font.pixelSize: 12 }
             FTab { visible: page.explorer !== null; text: 'populares'; active: page.sort === 'populares'; accent: 'transparent'; onClicked: page.setSort('populares') }
             FTab { visible: page.explorer !== null; text: 'recentes'; active: page.sort === 'recentes'; accent: 'transparent'; onClicked: page.setSort('recentes') }

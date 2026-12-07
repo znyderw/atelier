@@ -41,6 +41,7 @@ QtObject {
     function rescan(onDone) {}
     function workshopRemovable(id,onDone) {}
     function removeWallpaper(id) {}
+    function removeUserTheme(id) {}
     function loadTheme(item) {
         let next=Object.assign({}, original);
         next.background=item.colors[0]; next.accent=item.colors[1];

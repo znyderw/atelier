@@ -145,6 +145,7 @@ FocusScope {
         Action { text: 'editar'; onTriggered: page.select(themeMenu.item.id) }
         Action { text: 'duplicar…'; onTriggered: { nameDialog.mode = 'duplicate'; nameDialog.name = themeMenu.item.name + ' cópia'; nameDialog.open() } }
         Action { text: 'renomear…'; enabled: !themeMenu.item.protected; onTriggered: { nameDialog.mode = 'rename'; nameDialog.name = themeMenu.item.name; nameDialog.open() } }
+        Action { text: themeMenu.item.origin === 'Personalizado' && !!themeMenu.item.protected ? 'remover…' : ''; enabled: page.session.activeTheme !== themeMenu.item.id; onTriggered: removeDialog.open() }
         Action { text: 'excluir…'; enabled: !themeMenu.item.protected && page.session.activeTheme !== themeMenu.item.id; onTriggered: deleteDialog.open() }
     }
     PixelDialog {
@@ -164,6 +165,13 @@ FocusScope {
         message: 'Mover "' + (themeMenu.item.name || '') + '" para a lixeira recuperável?'
         okText: 'EXCLUIR'
         onAccepted: page.session.removeTheme(themeMenu.item.id)
+    }
+    PixelDialog {
+        id: removeDialog
+        title: 'remover tema'
+        message: 'Remover o tema "' + (themeMenu.item.name || '') + '"? A pasta vai para a lixeira do Atelier.'
+        okText: 'REMOVER'
+        onAccepted: page.session.removeUserTheme(themeMenu.item.id)
     }
     PixelDialog {
         id: saveDialog
