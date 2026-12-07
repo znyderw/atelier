@@ -1,0 +1,106 @@
+import QtQuick
+import QtTest
+import "../../packaging/background-plugin" as Bg
+
+Item {
+    id: host
+    width: 1600; height: 900
+
+    Bg.Selector {
+        id: sel
+        anchors.fill: parent
+        items: [
+            { id: 'a', name: 'Alfa', kind: 'Vídeo', thumb: '/nonexistent/a.png', anim: '' },
+            { id: 'b', name: 'Beta', kind: 'Cena', thumb: '/nonexistent/b.png', anim: '/nonexistent/b.mp4' },
+            { id: 'c', name: 'Gama', kind: 'Estático', thumb: '/nonexistent/c.png', anim: '' }
+        ]
+        currentIndex: 1
+    }
+
+    SignalSpy { id: chosenSpy; target: sel; signalName: 'chosen' }
+    SignalSpy { id: dismissedSpy; target: sel; signalName: 'dismissed' }
+
+    TestCase {
+        name: 'SelectorView'
+        when: windowShown
+
+        function init() {
+            sel.currentIndex = 1
+            sel.forceActiveFocus()
+            chosenSpy.clear(); dismissedSpy.clear()
+        }
+
+        function activeVideos() {
+            var n = 0
+            for (var i = 0; i < sel.items.length; i++) {
+                var card = sel.cardAt(i)
+                var v = card ? findChild(card, 'selectorVideo') : null
+                if (v && v.item !== null) n++
+            }
+            return n
+        }
+
+        function activeGifs() {
+            var n = 0
+            for (var i = 0; i < sel.items.length; i++) {
+                var card = sel.cardAt(i)
+                var g = card ? findChild(card, 'selectorGif') : null
+                if (g && g.visible) n++
+            }
+            return n
+        }
+
+        function test_arrows_move_and_clamp() {
+            keyClick(Qt.Key_Right); compare(sel.currentIndex, 2)
+            keyClick(Qt.Key_Right); compare(sel.currentIndex, 2)
+            keyClick(Qt.Key_Left); keyClick(Qt.Key_Left); compare(sel.currentIndex, 0)
+            keyClick(Qt.Key_Left); compare(sel.currentIndex, 0)
+        }
+
+        function test_return_chooses_current() {
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Return)
+            compare(chosenSpy.count, 1)
+            compare(chosenSpy.signalArguments[0][0].id, 'c')
+            compare(dismissedSpy.count, 0)
+        }
+
+        function test_escape_dismisses() {
+            keyClick(Qt.Key_Escape)
+            compare(dismissedSpy.count, 1)
+            compare(chosenSpy.count, 0)
+        }
+
+        function test_name_follows_current() {
+            var name = findChild(sel, 'selectorName')
+            verify(name)
+            compare(name.text, 'Beta')
+            keyClick(Qt.Key_Left)
+            compare(name.text, 'Alfa')
+        }
+
+        function test_badge_of_video_item() {
+            var card = sel.cardAt(0)
+            verify(card)
+            compare(findChild(card, 'selectorBadge').text, 'VID')
+            compare(findChild(sel.cardAt(1), 'selectorBadge').text, 'CENA')
+            compare(findChild(sel.cardAt(2), 'selectorBadge').text, 'IMG')
+        }
+
+        function test_only_middle_card_plays_video() {
+            tryCompare(sel, 'currentIndex', 1)
+            compare(activeVideos(), 1)
+            compare(activeGifs(), 0)
+            keyClick(Qt.Key_Right)
+            compare(activeVideos(), 0)
+            compare(activeGifs(), 0)
+        }
+
+        function test_wheel_steps() {
+            mouseWheel(sel, 800, 450, 0, -120)
+            compare(sel.currentIndex, 2)
+            mouseWheel(sel, 800, 450, 0, 120)
+            compare(sel.currentIndex, 1)
+        }
+    }
+}

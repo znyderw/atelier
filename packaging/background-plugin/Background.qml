@@ -8,6 +8,7 @@ import QtQuick.Shapes
 import qs.Commons
 import qs.Ui
 import "scenes.js" as Scenes
+import "selector.js" as Sel
 
 Item {
   id: root
@@ -35,7 +36,17 @@ Item {
   readonly property string monitorBackgroundsPath: stateHome + "/omarchy/background-monitors.json"
   property var monitorBackgrounds: ({})
   property string monitorBackgroundsBase: ""
+  // Monitor the legacy apply path (applyPickerSelection/atelierApply) targets.
+  property string pickerScreen: ""
+  // Carousel selector: open on the screen named here; "" = closed (nothing loaded).
   property string selectorScreen: ""
+  property var selectorTarget: null
+  property var selectorItems: []
+  property var selectorCurrent: ({})
+  property int selectorStart: 0
+  readonly property string atelierCli: "/home/znyder/Projects/omarchy-wallpaper-manager/atelier-cli"
+  readonly property string atelierIndexPath: home + "/.cache/atelier/index.json"
+  property var pendingApply: null
   property var engineProjects: ({})
   property string pendingPalette: ""
   property int atelierPaletteExit: 0
@@ -176,10 +187,10 @@ Item {
     try {
       var choice = JSON.parse(content)
       var projects = monitorBackgroundsBase === currentBackground ? Object.assign({}, engineProjects) : {}
-      if (choice.project) projects[selectorScreen] = choice.project
-      else delete projects[selectorScreen]
+      if (choice.project) projects[pickerScreen] = choice.project
+      else delete projects[pickerScreen]
       engineProjects = projects
-      setMonitorBackground(selectorScreen, choice.path)
+      setMonitorBackground(pickerScreen, choice.path)
       pendingPalette = choice.path
     } catch (e) { console.warn("Wallpaper Engine picker:", e) }
   }
@@ -302,11 +313,69 @@ Item {
     revealAnimation.restart()
   }
 
+  function screenByName(screenName) {
+    for (var i = 0; i < Quickshell.screens.length; ++i)
+      if (Quickshell.screens[i].name === screenName) return Quickshell.screens[i]
+    return null
+  }
+
   function openSelector(screenName) {
-    if (bgSwitchProc.running) return
+    var target = screenByName(screenName)
+    if (!target) {
+      console.warn("atelier selector: unknown monitor", screenName)
+      return
+    }
+    atelierIndexFile.reload()
+    var parsed = Sel.parseIndex(atelierIndexFile.text())
+    if (!parsed) {
+      Quickshell.execDetached(["notify-send", "atelier", "lista de wallpapers indisponível. rode atelier-cli reindex."])
+      Quickshell.execDetached([atelierCli, "reindex"])
+      return
+    }
+    // Reset first so an open selector is torn down and the Loader recreates it.
+    selectorScreen = ""
+    selectorItems = parsed.items
+    selectorCurrent = parsed.current
+    selectorStart = Sel.startIndex(parsed.items, parsed.current, screenName)
+    selectorTarget = target
     selectorScreen = screenName
-    bgSwitchProc.command = ["/usr/bin/python3", engineHelper, "pick", monitorBackground(screenName) || currentBackground]
-    bgSwitchProc.running = true
+  }
+
+  function closeSelector() {
+    selectorScreen = ""
+    selectorItems = []
+  }
+
+  function selectorChosen(item) {
+    var monitor = selectorScreen
+    var current = selectorCurrent
+    closeSelector()
+    if (!item || !monitor || !Sel.shouldApply(item, current, monitor)) return
+    pendingApply = Sel.applyCommand(atelierCli, item.id, monitor)
+    startPendingApply()
+  }
+
+  function startPendingApply() {
+    if (!pendingApply || applyProc.running) return
+    applyProc.stderrText = ""
+    applyProc.lastExit = -1
+    applyProc.stderrDone = false
+    applyProc.command = pendingApply
+    pendingApply = null
+    applyProc.running = true
+  }
+
+  // Notify once both the exit code and the full stderr are in, whatever order they arrive.
+  function finishApply() {
+    if (applyProc.lastExit < 0 || !applyProc.stderrDone) return
+    if (applyProc.lastExit !== 0) {
+      var line = String(applyProc.stderrText || "").split("\n").map(function(l) { return l.trim() }).filter(function(l) { return l !== "" })[0] || ""
+      if (!line) line = "não foi possível aplicar o wallpaper."
+      Quickshell.execDetached(["notify-send", "atelier", Scenes.escapeMarkup(line.substring(0, 200))])
+    }
+    applyProc.lastExit = -1
+    applyProc.stderrDone = false
+    startPendingApply()
   }
 
   function openSelectorForFocused() {
@@ -318,10 +387,59 @@ Item {
     if (!themeSwitchProc.running) themeSwitchProc.running = true
   }
 
+  FileView {
+    id: atelierIndexFile
+    path: root.atelierIndexPath
+    blockAllReads: true
+    printErrors: false
+  }
+
   Process {
-    id: bgSwitchProc
-    stdout: StdioCollector {
-      onStreamFinished: root.applyPickerSelection(text)
+    id: applyProc
+    property string stderrText: ""
+    property bool stderrDone: false
+    property int lastExit: -1
+    stderr: StdioCollector {
+      onStreamFinished: {
+        applyProc.stderrText = text
+        applyProc.stderrDone = true
+        root.finishApply()
+      }
+    }
+    onExited: function(exitCode, exitStatus) {
+      applyProc.lastExit = exitCode
+      root.finishApply()
+    }
+  }
+
+  // Close the selector if its monitor goes away.
+  Connections {
+    target: Quickshell
+    function onScreensChanged() {
+      if (root.selectorScreen !== "" && !root.screenByName(root.selectorScreen)) root.closeSelector()
+    }
+  }
+
+  Loader {
+    id: selectorLoader
+    active: root.selectorScreen !== ""
+    sourceComponent: PanelWindow {
+      screen: root.selectorTarget
+      anchors { top: true; bottom: true; left: true; right: true }
+      color: "transparent"
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+      WlrLayershell.namespace: "atelier-selector"
+
+      Selector {
+        anchors.fill: parent
+        focus: true
+        items: root.selectorItems
+        currentIndex: root.selectorStart
+        onChosen: function(item) { root.selectorChosen(item) }
+        onDismissed: root.closeSelector()
+      }
     }
   }
 
@@ -349,8 +467,8 @@ Item {
   IpcHandler {
     target: "background"
 
-    // `omarchy-shell background pickFocused` opens the picker for the
-    // focused monitor; `pick <monitor>` for a named one.
+    // `omarchy-shell background pickFocused` opens the carousel selector on the
+    // focused monitor; `pick <monitor>` on a named one.
 
     // Atelier bridge v1. The existing background plugin remains the sole player owner.
     function atelierCapabilities(): string {
@@ -367,10 +485,10 @@ Item {
         for (var i=0; i<Quickshell.screens.length; ++i)
           if (Quickshell.screens[i].name === screenName) found = true
         if (!found) return JSON.stringify({ok:false,error:"Monitor desconectado"})
-        if (bgSwitchProc.running || paletteProc.running || root.pendingPalette)
+        if (paletteProc.running || root.pendingPalette)
           return JSON.stringify({ok:false,error:"Background ocupado; aguarde a operação atual"})
         root.atelierPaletteExit = 0
-        root.selectorScreen = screenName
+        root.pickerScreen = screenName
         root.applyPickerSelection(JSON.stringify(choice))
         return JSON.stringify({ok:true,version:1,monitor:screenName})
       } catch (error) { return JSON.stringify({ok:false,error:String(error)}) }
