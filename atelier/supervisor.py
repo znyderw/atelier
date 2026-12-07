@@ -278,7 +278,7 @@ class Supervisor:
             self._error('O renderizador deste monitor parou repetidamente.', monitor)
             self._still(monitor, project)
         else:
-            self._still(monitor, project)  # the panel shows the photo meanwhile
+            self._still(monitor, project)  # the selector shows the photo meanwhile
             self._start(monitor, now, counted=True)
 
     # -- weight sampling (only +5..+30 s after each start) ---------------

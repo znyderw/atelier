@@ -1,4 +1,4 @@
-"""atelier-cli: apply / random / current / reindex (used by the bar panel and keyboard shortcuts)."""
+"""atelier-cli: apply / random / current / reindex (used by the carousel selector and keyboard shortcuts)."""
 import argparse
 import random as random_module
 import re
@@ -22,7 +22,7 @@ def _parser():
     r.add_argument('--kind', choices=[*KINDS, 'favoritos']); r.add_argument('--monitor')
     c = sub.add_parser('current', help='mostra o wallpaper atual do monitor')
     c.add_argument('--monitor')
-    sub.add_parser('reindex', help='reconstrói o índice do painel')
+    sub.add_parser('reindex', help='reconstrói o índice do seletor')
     return p
 
 
@@ -60,7 +60,7 @@ def main(argv, paths=None, desktop_factory=None, rng=random_module):
             item = rng.choice([w for w in pool if w['id'] != current] or pool)
         desktop.apply_wallpaper(item, monitor)
         try: write_index(paths)
-        except Exception: print('Aviso: não consegui atualizar o índice do painel.', file=sys.stderr)
+        except Exception: print('Aviso: não consegui atualizar o índice do seletor.', file=sys.stderr)
         return 0
     except AtelierError as exc:
         print(str(exc), file=sys.stderr); return 1

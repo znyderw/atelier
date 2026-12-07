@@ -223,7 +223,7 @@ do Hyprland o `hyprctl dispatch` usa Lua (`hl.dsp.*`), não a sintaxe antiga.
 - Tela cheia no monitor 1: a cena do monitor 2 continua animando (visual).
 - `omarchy-theme-bg-set` / troca de tema: troca o fundo e encerra as cenas
   (não executado: altera o tema do usuário).
-- App Atelier e painel da barra aplicam um wallpaper em cada monitor.
+- App Atelier e seletor em carrossel aplicam um wallpaper em cada monitor.
 - Monitor desconectado e reconectado (cena para na hora e volta).
 - Baseline do diagnóstico: depois dessas conferências, `python tools/diagnose.py --baseline`
   (não rodei: a validação completa ainda não terminou).
@@ -233,7 +233,7 @@ do Hyprland o `hyprctl dispatch` usa Lua (`hl.dsp.*`), não a sintaxe antiga.
 Branch `etapa-3`, medido no desktop do Pedro (i3-9100F, GTX 1650 4 GB, driver 615.78).
 
 - Suítes: core 218 OK, QML 59 passed, Qt 4 OK.
-- Painel instalado em `~/.config/omarchy/plugins/io.github.znyderw.atelier/` (backup da versão anterior em `~/.local/share/atelier/backups/panel-plugin-20261205T153059/`); `omarchy restart shell`; supervisor novo ativo (`engine: supervisor`).
+- Painel (removido em 2026-12-07, substituído pelo seletor em carrossel) instalado em `~/.config/omarchy/plugins/io.github.znyderw.atelier/` (backup da versão anterior em a pasta de backups do Atelier de 2026-12-05 15:30); `omarchy restart shell`; supervisor novo ativo (`engine: supervisor`).
 - `atelier-cli reindex` com cache de miniaturas frio: 198 itens em 20,9 s (smartcrop em paralelo). Com cache pronto, `atelier-cli apply` leva ~19,5 s no total, quase todo na espera da paleta da shell.
 - Peso da cena 1504316159 (Black And White Landscape With Fog): `weights.json` = 638 MiB, 1,2% de CPU, 6 amostras. `nvidia-smi -q -d PIDS` no mesmo PID: 638 MiB (diferença 0%). CPU conferida por `/proc/<pid>/stat` em 10 s: 1,2%. Nível: médio.
 - Depois da janela de 30 s: 0 processos `nvidia-smi` filhos do supervisor em 60 s (amostrado a cada 0,1 s) e 0 ticks de CPU do supervisor em 60 s.
@@ -261,3 +261,14 @@ Cópias de tema:
 - `~/.config/omarchy/themes`: 4,8 GB → 163 MB.
 
 Pendente de conferência do Pedro na tela: abas do Explorar (workshop/temas), `/` e Esc em cada aba e ao voltar para o wallhaven, instalar pelo Steam e ver "instalado" sem reabrir, "remover…" (cancelar inscrição) e o item sumir.
+
+## Seletor em carrossel — 2026-12-07
+
+O painel da barra (`io.github.znyderw.atelier`) foi removido do código; `tools/panel_remove.py remove` tira o plugin do desktop (com backup e `restore`).
+
+A preencher na Tarefa 6:
+- [ ] Suítes: core, Qt e QML.
+- [ ] Dois cliques no desktop abrem o carrossel; Esc fecha.
+- [ ] Setas e roda rolam; Enter e clique aplicam.
+- [ ] Card central anima para vídeo e cena com prévia animada.
+- [ ] Painel removido: layout da barra igual ao anterior, sem o ícone.

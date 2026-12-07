@@ -15,7 +15,7 @@ Comecei o Atelier porque meus wallpapers estavam espalhados: umas imagens em pas
 - **Workshop:** busca cenas e vídeos do Wallpaper Engine (populares, recentes, mais votados), com anime escondido por padrão. Instalar abre a página na Steam; quando o download termina, o item aparece como instalado.
 - **Temas:** os temas da página do Omarchy. Instalar só baixa; aplicar é outro clique.
 
-**Painel na barra.** Um ícone na barra do Omarchy abre uma grade com todos os wallpapers (favoritos e usados recentemente primeiro), com abas por tipo, busca pelas tags do Workshop e um sorteio.
+**Seletor em carrossel.** Dois cliques no desktop abrem um carrossel com todos os meus wallpapers (favoritos e usados recentemente primeiro). Troco de item com as setas ou a roda do mouse, aplico com Enter ou clicando no card e fecho com Esc. O card do centro anima quando é um vídeo ou uma cena com prévia animada.
 
 **Peso de cada wallpaper.** Cenas e vídeos ganham um selo Leve, Médio ou Pesado, medido de verdade (memória de vídeo e CPU) nos primeiros segundos em que rodam.
 
@@ -49,7 +49,6 @@ Se quiser rodar mesmo assim (no Omarchy, com PySide6 instalado):
 
 ## Próximos passos
 
-- Um seletor de wallpaper em carrossel, com um efeito leve na troca.
 - Uma instalação que funcione fora do meu computador.
 
 ## Licença das fontes
