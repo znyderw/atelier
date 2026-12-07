@@ -63,3 +63,28 @@ class Runtime(unittest.TestCase):
             finally:
                 for window in engine.rootObjects(): window.close()
                 backend.close()
+
+    def test_quiet_does_not_toast_or_busy(self):
+        from atelier.core import Paths
+        from atelier.service import Service
+        app=QGuiApplication.instance() or QGuiApplication([])
+        with tempfile.TemporaryDirectory() as temp:
+            paths=Paths(home=Path(temp)/'home',stock=Path(temp)/'stock',data=Path(temp)/'data'); paths.home.mkdir()
+            backend=Backend(Service(paths),Images(paths))
+            replies=[]; messages=[]; busy=[]
+            loop=QEventLoop()
+            backend.message.connect(messages.append)
+            backend.changed.connect(lambda: busy.append(backend.busy))
+            def got(*args):
+                replies.append(args)
+                if len(replies)==2: loop.quit()
+            backend.replied.connect(got)
+            try:
+                backend.quiet('rescan','{}',7); backend.quiet('workshopRemovable','{"id":"x"}',8)
+                deadline=QTimer(); deadline.setSingleShot(True); deadline.timeout.connect(loop.quit); deadline.start(20000)
+                loop.exec(); deadline.stop()
+                self.assertEqual(len(replies),2)
+                self.assertEqual(replies[0][0],7); self.assertIsInstance(replies[0][1],dict); self.assertEqual(replies[0][2],'')
+                self.assertEqual(replies[1][0],8); self.assertIsNone(replies[1][1]); self.assertTrue(replies[1][2])
+                self.assertEqual(messages,[]); self.assertFalse(any(busy)); self.assertFalse(backend.busy)
+            finally: backend.close()

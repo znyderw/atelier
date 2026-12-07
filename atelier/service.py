@@ -86,8 +86,32 @@ class Service:
     @staticmethod
     def missing(): raise AtelierError('Wallpaper não encontrado. Atualize a biblioteca.')
 
+    def workshop_removable(self,key):
+        item=self.item(key)
+        if not item.get('project'): raise AtelierError('Só itens do Workshop.')
+        project=Path(item['project']).resolve(); image=Path(item['path']).resolve()
+        state=read_json(self.p.monitors,{})
+        if not isinstance(state,dict): state={}
+        def values(name):
+            value=state.get(name)
+            return list(value.values()) if isinstance(value,dict) else []
+        paths=[state.get('base'),self.p.current/'background']+values('monitors')+values('engine')
+        for value in paths:
+            try: path=Path(value).expanduser().resolve()
+            except (TypeError,ValueError,OSError,RuntimeError): continue
+            if path==image or path.is_relative_to(project):
+                raise AtelierError('O wallpaper está aplicado. Troque-o antes de remover.')
+
+    def rescan(self):
+        before={w['id'] for w in self.library.wallpapers()}
+        self.library._catalog=None
+        if {w['id'] for w in self.library.wallpapers()}!=before: self._reindex_later()
+        return self.snapshot()
+
     def dispatch(self,action,args):
         if action=='refresh': return self.refresh()
+        if action=='rescan': return self.rescan()
+        if action=='workshopRemovable': self.workshop_removable(args['id']); return {'ok':True}
         if action=='favorite': self.store.favorite(args['id'])
         elif action=='monitor': self.store.update(lambda d:d.update(selectedMonitor=args['name']))
         elif action=='import': self.library.import_image(args['path'])
@@ -143,6 +167,7 @@ class Service:
             with __import__('tempfile').TemporaryDirectory() as temp:
                 key=self.library.import_image(explore.download_wallhaven(args.get('url',''),temp))
             if args.get('monitor'): self.desktop.apply_wallpaper(self.item(key),args['monitor'])
+        elif action=='removeUserTheme': self.library.remove_user_theme(args['id'])
         elif action=='baseline': atomic_json(self.p.data/'compatibility-baseline.json',self.report)
         else: raise AtelierError('Operação desconhecida: '+action)
         if action in ('wallpaper','theme','palette','exception','global','restore') or (action=='wallhaven' and args.get('monitor')):

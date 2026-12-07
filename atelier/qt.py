@@ -10,6 +10,8 @@ class Backend(QObject):
     changed=Signal()
     finished=Signal(object, str)
     message=Signal(str)
+    replied=Signal(int, object, str)
+    _quiet_done=Signal(int, object, str)
     def __init__(self,service=None,images=None):
         super().__init__()
         self.images=images
@@ -17,7 +19,7 @@ class Backend(QObject):
         self._busy=False; self._pending=0; self._snapshot={'wallpapers':[],'themes':[],'monitors':[],'monitorIndex':-1,
             'applied':{},'favorites':{},'exceptions':{},'activeTheme':'','globalPolicy':'',
             'palette':{},'original':{},'dirty':False,'diagnostics':'Carregando…','desktopEnabled':self.service.desktop.enabled}
-        self.finished.connect(self._finish)
+        self.finished.connect(self._finish); self._quiet_done.connect(self._quiet_finish)
 
     @Property('QVariantMap',notify=changed)
     def snapshot(self): return self._snapshot
@@ -41,16 +43,31 @@ class Backend(QObject):
                 self.finished.emit(None,str(exc))
         self.pool.submit(work)
 
+    def _adopt(self,result):
+        if self.images:
+            for item in result['wallpapers']+result['themes']:
+                image=item.get('image','')
+                if image.startswith('file:'):
+                    try: item['image']=self.images.register(unquote(urlparse(image).path))
+                    except OSError: item['image']=''
+        self._snapshot=result
+
+    @Slot(str,str,int)
+    def quiet(self,action,payload,token):
+        def work():
+            try: result=self.service.dispatch(action,json.loads(payload)); error=''
+            except Exception as exc: result=None; error=str(exc)
+            self._quiet_done.emit(token,result,error)
+        self.pool.submit(work)
+
+    @Slot(int,object,str)
+    def _quiet_finish(self,token,result,error):
+        if isinstance(result,dict) and 'wallpapers' in result: self._adopt(result); self.changed.emit()
+        self.replied.emit(token,result,error)
+
     @Slot(object,str)
     def _finish(self,result,error):
-        if result is not None:
-            if self.images:
-                for item in result['wallpapers']+result['themes']:
-                    image=item.get('image','')
-                    if image.startswith('file:'):
-                        try: item['image']=self.images.register(unquote(urlparse(image).path))
-                        except OSError: item['image']=''
-            self._snapshot=result
+        if result is not None: self._adopt(result)
         self._pending-=1; self._busy=self._pending>0; self.changed.emit()
         self.message.emit(error or 'Operação concluída.')
 

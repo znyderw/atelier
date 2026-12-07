@@ -351,6 +351,16 @@ class Library:
         trash.parent.mkdir(parents=True,exist_ok=True); source.rename(trash)
         self.store.update(lambda data:data['themes'].pop(slug))
 
+    def remove_user_theme(self,name):
+        folder=self.p.user/name
+        if '/' in name or name in ('','.','..') or name.casefold() in RESERVED or folder.is_symlink() or not (folder/'colors.toml').is_file() or (folder/'.atelier-owned.json').exists():
+            raise AtelierError('Tema protegido.')
+        theme=self.p.current/'theme.name'
+        active=theme.read_text().strip() if theme.is_file() else ''
+        if name in (active,self.store.load().get('activeSourceTheme')): raise AtelierError('O tema está em uso. Troque-o antes de remover.')
+        trash=self.p.data/'trash'/('theme-'+uuid.uuid4().hex)
+        trash.parent.mkdir(parents=True,exist_ok=True); shutil.move(str(folder),str(trash))
+
 
 class Desktop:
     def __init__(self,paths,store,runner=run,enabled=False):

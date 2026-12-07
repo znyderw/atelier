@@ -416,3 +416,53 @@ class WeightSnapshot(unittest.TestCase):
             self.assertEqual(len(calls),2)
             svc._reindex_later(); svc._reindex_thread.join(5)
             self.assertEqual(len(calls),3)
+
+
+class SilentActions(unittest.TestCase):
+    setUp=Services.setUp
+    workshop=Services.workshop
+    image=Services.image
+
+    def test_rescan_skips_diagnostics_and_reindexes_only_on_change(self):
+        service=Service(self.p); service._reindex_later=Mock()
+        steam=self.p.home/'.local/share/Steam'
+        with patch('atelier.service.diagnostics') as diag:
+            service.dispatch('rescan',{}); service._reindex_later.reset_mock()
+            self.workshop(steam)
+            result=service.dispatch('rescan',{})
+            self.assertEqual(service._reindex_later.call_count,1)
+            self.assertIn('workshop:123',{w['id'] for w in result['wallpapers']})
+            service.dispatch('rescan',{})
+            self.assertEqual(service._reindex_later.call_count,1)
+            diag.assert_not_called()
+
+    def test_workshop_removable(self):
+        project=self.workshop(self.p.home/'.local/share/Steam')
+        service=Service(self.p)
+        self.assertEqual(service.dispatch('workshopRemovable',{'id':'workshop:123'}),{'ok':True})
+        with self.assertRaisesRegex(AtelierError,'não encontrado'): service.dispatch('workshopRemovable',{'id':'workshop:999'})
+        other=self.image(); service.library._catalog=None
+        with self.assertRaisesRegex(AtelierError,'Só itens do Workshop'): service.dispatch('workshopRemovable',{'id':'image:'+digest(other)})
+        cases=[{'monitors':{'DP-1':str(project/'preview.jpg')}},
+               {'base':str(project/'preview.jpg')},
+               {'monitors':{'DP-1':'/cache/x.jpg'},'engine':{'DP-1':str(project)}}]
+        for state in cases:
+            atomic_json(self.p.monitors,state)
+            with self.assertRaisesRegex(AtelierError,'aplicado'): service.dispatch('workshopRemovable',{'id':'workshop:123'})
+        atomic_json(self.p.monitors,{'monitors':{'DP-1':'/cache/x.jpg'},'engine':{'DP-1':'/steam/other/999'}})
+        self.assertEqual(service.dispatch('workshopRemovable',{'id':'workshop:123'}),{'ok':True})
+
+    def test_remove_user_theme(self):
+        def theme(name,owned=False):
+            folder=self.p.user/name; folder.mkdir(parents=True,exist_ok=True)
+            (folder/'colors.toml').write_text('background="#161e2a"\n')
+            if owned: (folder/'.atelier-owned.json').write_text('{}')
+            return folder
+        free=theme('mine'); owned=theme('owned',True); active=theme('active')
+        self.p.current.mkdir(parents=True); (self.p.current/'theme.name').write_text('active')
+        service=Service(self.p)
+        service.dispatch('removeUserTheme',{'id':'mine'})
+        self.assertFalse(free.exists()); self.assertEqual(len(list((self.p.data/'trash').glob('theme-*/colors.toml'))),1)
+        for name in ('default','owned','active'):
+            with self.assertRaises(AtelierError): service.dispatch('removeUserTheme',{'id':name})
+        for folder in (self.default.parent,owned,active): self.assertTrue(folder.is_dir())
