@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -450,16 +451,67 @@ class Desktop:
                         if source: shutil.copy2(source,dest/filename)
                 gallery=self.p.current/'theme/backgrounds'
                 if gallery.is_dir():
-                    def link_or_copy(src,dst):
-                        try: return os.link(src,dst)
-                        except OSError: return shutil.copy2(src,dst)
-                    shutil.copytree(gallery,dest/'backgrounds',copy_function=link_or_copy)
+                    store=self.p.data/'gallery'
+                    shutil.copytree(gallery,dest/'backgrounds',copy_function=lambda src,dst:gallery_link(Path(src),Path(dst),store))
                 atomic_json(dest/'.atelier-owned.json',{'source':name,'schema':1})
             protected=self.p.user/'default/colors.toml'; before=digest(protected)
             env=dict(os.environ,OMARCHY_THEME_SKIP_BACKGROUND='1')
             self.run(['omarchy','theme','set',target],timeout=150,env=env)
             if digest(protected)!=before: raise AtelierError('Paleta default alterada externamente. Consulte o backup.')
+            try: prune_applied(self.p,{target})
+            except Exception as exc:
+                try:
+                    with open(self.p.data/'atelier.log','a') as log: log.write(f'{datetime.now().isoformat(timespec="seconds")} prune_applied falhou: {type(exc).__name__}: {exc}\n')
+                except OSError: pass
             self.store.update(lambda data:data.update(activeSourceTheme=name,lastAppliedName=target))
+
+
+def gallery_link(src,dst,store):
+    try:
+        h=hashlib.sha256()
+        with open(src,'rb') as stream:
+            for chunk in iter(lambda:stream.read(1<<20),b''): h.update(chunk)
+        store=Path(store); store.mkdir(parents=True,exist_ok=True)
+        entry=store/(h.hexdigest()+Path(src).suffix.lower())
+        if not entry.exists():
+            fd,tmp=tempfile.mkstemp(prefix='.tmp-',dir=store); os.close(fd)
+            try: shutil.copy2(src,tmp); os.replace(tmp,entry)
+            finally: Path(tmp).unlink(missing_ok=True)
+        os.link(entry,dst)
+    except OSError:
+        Path(dst).unlink(missing_ok=True)
+        shutil.copy2(src,dst)
+
+
+def prune_applied(paths,keep_names,keep_recent=3,dry_run=False):
+    prefix='atelier-applied-'; candidates=[]
+    for entry in Path(paths.user).iterdir():
+        try:
+            if not entry.name.startswith(prefix) or entry.is_symlink() or not entry.is_dir(): continue
+            marker=entry/'.atelier-owned.json'
+            if marker.is_symlink() or not marker.is_file(): continue
+            candidates.append((entry.stat().st_mtime,entry.name,entry))
+        except OSError: continue
+    keep=set(keep_names)
+    try: keep.add((Path(paths.current)/'theme.name').read_text().strip())
+    except OSError: pass
+    candidates.sort(key=lambda item:(item[0],item[1]),reverse=True)
+    keep.update(name for _,name,_ in candidates[:max(keep_recent,0)])
+    doomed=[(name,entry) for _,name,entry in candidates if name not in keep]
+    if dry_run: return [name for name,_ in doomed]
+    removed=[]
+    for name,entry in doomed:
+        try: shutil.rmtree(entry)
+        except OSError: continue
+        removed.append(name)
+    gallery=Path(paths.data)/'gallery'
+    if gallery.is_dir() and not gallery.is_symlink():
+        for item in gallery.iterdir():
+            try:
+                info=item.lstat()
+                if stat.S_ISREG(info.st_mode) and info.st_nlink==1: item.unlink()
+            except OSError: continue
+    return removed
 
 
 def load_palette_module(paths):
