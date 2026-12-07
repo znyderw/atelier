@@ -94,11 +94,12 @@ class Explorer(QObject):
         return GENERIC_ERROR
 
     @Slot(int,str,str,str,str)
-    def searchWorkshop(self,requestId,sort,kind,text,cursor):
+    @Slot(int,str,str,str,str,bool)
+    def searchWorkshop(self,requestId,sort,kind,text,cursor,anime=False):
         def work():
             try:
                 key=workshop.load_key(self.paths)
-                page=workshop.query(key,sort=sort,kind=kind,text=text,cursor=cursor or '*')
+                page=workshop.query(key,sort=sort,kind=kind,text=text,cursor=cursor or '*',anime=bool(anime))
                 self.workshopResults.emit(requestId,page['items'],page['cursor'] or '',page['total'],'','')
             except workshop.WorkshopError as exc: self.workshopResults.emit(requestId,[],'',0,exc.code,str(exc))
             except AtelierError as exc: self.workshopResults.emit(requestId,[],'',0,'error',str(exc))

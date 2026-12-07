@@ -12,6 +12,7 @@ FocusScope {
     property bool active: false
     property string sort: 'populares'
     property string kind: 'todos'
+    property bool anime: false
     property string query: ''
     property var items: []
     property string cursor: ''
@@ -57,7 +58,7 @@ FocusScope {
         if (!explorer) return
         if (!reset && (loading || !cursor)) return
         resetting = reset; loading = true; error = ''
-        explorer.searchWorkshop(++requestId, sort, kind, query.trim().slice(0, 100), reset ? '' : cursor)
+        explorer.searchWorkshop(++requestId, sort, kind, query.trim().slice(0, 100), reset ? '' : cursor, anime)
     }
     onActiveChanged: if (active) { forceActiveFocus(); if (!started) { started = true; reload() } }
 
@@ -97,6 +98,7 @@ FocusScope {
             FTab { visible: page.explorer !== null; text: 'todos'; active: page.kind === 'todos'; accent: 'transparent'; onClicked: page.setKind('todos') }
             FTab { visible: page.explorer !== null; text: 'cenas'; active: page.kind === 'cenas'; accent: 'transparent'; onClicked: page.setKind('cenas') }
             FTab { visible: page.explorer !== null; text: 'vídeos'; active: page.kind === 'videos'; accent: 'transparent'; onClicked: page.setKind('videos') }
+            FTab { visible: page.explorer !== null; text: (page.anime ? '■ ' : '□ ') + 'anime'; active: page.anime; accent: 'transparent'; onClicked: { page.anime = !page.anime; page.reload() } }
         }
         TextField {
             id: searchField

@@ -76,6 +76,13 @@ class Query(unittest.TestCase):
         self.assertEqual((p['excludedtags[0]'], p['excludedtags[1]']), (['Web'], ['Application']))
         self.assertNotIn('requiredtags[1]', p)
 
+    def test_hides_anime_unless_asked(self):
+        def excluded(p): return [v[0] for k, v in p.items() if k.startswith('excludedtags[')]
+        self.assertEqual(excluded(self.run_query(kind='todos').params()), ['Web', 'Application', 'Anime'])
+        self.assertEqual(excluded(self.run_query(kind='cenas').params()), ['Anime'])
+        self.assertEqual(excluded(self.run_query(kind='videos', anime=True).params()), [])
+        self.assertEqual(excluded(self.run_query(kind='todos', anime=True).params()), ['Web', 'Application'])
+
     def test_cleans_items(self):
         def tags(*t): return [{'tag': x} for x in t]
         items = [item(),

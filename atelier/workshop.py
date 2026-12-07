@@ -28,7 +28,7 @@ def load_key(paths):
     return key
 
 
-def _params(key, sort, kind, text, cursor):
+def _params(key, sort, kind, text, cursor, anime=False):
     text = str(text or '').strip()[:100]
     params = [('key', key), ('appid', 431960), ('numperpage', 24), ('return_tags', 'true'), ('cursor', cursor),
               ('match_all_tags', 'true'), ('requiredtags[0]', 'Everyone')]
@@ -38,7 +38,9 @@ def _params(key, sort, kind, text, cursor):
         if sort == 'populares': params.append(('days', 30))
     if kind == 'cenas': params.append(('requiredtags[1]', 'Scene'))
     elif kind == 'videos': params.append(('requiredtags[1]', 'Video'))
-    else: params += [('excludedtags[0]', 'Web'), ('excludedtags[1]', 'Application')]
+    excluded = [] if kind in ('cenas', 'videos') else ['Web', 'Application']
+    if not anime: excluded.append('Anime')
+    params += [(f'excludedtags[{i}]', tag) for i, tag in enumerate(excluded)]
     return params
 
 
@@ -68,10 +70,10 @@ def _clean(raw):
             'res': res, 'size': size, 'subs': subs, 'tags': rest[:8]}
 
 
-def query(key, *, sort='populares', kind='todos', text='', cursor='*', opener=None, timeout=10):
+def query(key, *, sort='populares', kind='todos', text='', cursor='*', anime=False, opener=None, timeout=10):
     """One page of Workshop results as {'items', 'cursor', 'total'}. Errors never carry the key or URL."""
     opener = opener or urlopen
-    request = Request(URL + '?' + urlencode(_params(key, sort, kind, text, cursor)), headers={'User-Agent': 'Atelier'})
+    request = Request(URL + '?' + urlencode(_params(key, sort, kind, text, cursor, anime)), headers={'User-Agent': 'Atelier'})
     try:
         with opener(request, timeout=timeout) as response:
             final = urlparse(response.geturl())

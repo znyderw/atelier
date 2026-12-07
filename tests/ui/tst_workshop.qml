@@ -8,6 +8,7 @@ TestCase {
     QtObject { id: fakeSession; property var wallpapers: [{id: 'workshop:11', name: 'a', origin: 'Workshop', kind: 'Cena'}] }
     Front.WorkshopView { id: view; width: 1000; height: 600; session: fakeSession; app: QtObject { property var monitorNames: []; function canApply() { return true } } }
 
+    function init() { view.explorer = null; view.anime = false; view.loading = false; view.items = []; view.cursor = ''; fake.calls = [] }
     function test_state_of_item() {
         compare(view.stateOf({wid: '11'}), 'installed')
         compare(view.stateOf({wid: '12'}), '')
@@ -28,7 +29,7 @@ TestCase {
         id: fake
         signal workshopResults(int id, var items, string cursor, int total, string code, string error)
         property var calls: []
-        function searchWorkshop(id, sort, kind, text, cursor) { calls = calls.concat([{id: id, cursor: cursor}]) }
+        function searchWorkshop(id, sort, kind, text, cursor, anime) { calls = calls.concat([{id: id, cursor: cursor, anime: anime}]) }
     }
     function test_stale_results_are_ignored() {
         view.explorer = fake
@@ -44,5 +45,13 @@ TestCase {
         compare(view.cursor, 'c2')
         compare(view.loading, false)
         view.explorer = null
+    }
+    function test_anime_hidden_by_default() {
+        view.explorer = fake; fake.calls = []
+        view.anime = false; view.reload()
+        compare(fake.calls[fake.calls.length - 1].anime, false)
+        view.anime = true; view.reload()
+        compare(fake.calls[fake.calls.length - 1].anime, true)
+        view.anime = false; view.explorer = null
     }
 }
