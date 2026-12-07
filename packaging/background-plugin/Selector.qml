@@ -110,6 +110,24 @@ Item {
         }
       }
 
+      // The ListView spans the whole band and swallows presses, so every tap is
+      // resolved here: on a card it selects/chooses, anywhere else it dismisses.
+      TapHandler {
+        onTapped: function(point) {
+          // Declared inside the Flickable, so the handler's parent is its contentItem
+          // and the point is already in content coordinates.
+          var cx = point.position.x
+          var cy = point.position.y
+          var c = list.itemAt(cx, cy)
+          if (c && cy >= c.y + 10 && cy <= c.y + 10 + selector.cardH) {
+            if (c.active) selector.choose()
+            else selector.select(c.index)
+          } else {
+            selector.dismissed()
+          }
+        }
+      }
+
       delegate: Item {
         id: card
         required property var modelData
@@ -139,7 +157,7 @@ Item {
 
             Image {
               anchors.fill: parent
-              source: card.modelData.thumb ? "file://" + card.modelData.thumb : ""
+              source: Sel.fileUrl(card.modelData.thumb)
               fillMode: Image.PreserveAspectCrop
               asynchronous: true
               sourceSize.height: selector.cardH
@@ -148,7 +166,7 @@ Item {
               objectName: "selectorGif"
               anchors.fill: parent
               visible: card.active && card.anim !== "" && !Sel.isVideo(card.anim)
-              source: visible ? "file://" + card.anim : ""
+              source: visible ? Sel.fileUrl(card.anim) : ""
               fillMode: Image.PreserveAspectCrop
               playing: visible
             }
@@ -157,7 +175,7 @@ Item {
               anchors.fill: parent
               active: card.active && Sel.isVideo(card.anim)
               sourceComponent: Video {
-                source: "file://" + card.anim
+                source: Sel.fileUrl(card.anim)
                 fillMode: VideoOutput.PreserveAspectCrop
                 muted: true
                 loops: MediaPlayer.Infinite
@@ -198,13 +216,6 @@ Item {
             }
           }
 
-          MouseArea {
-            anchors.fill: parent
-            onClicked: {
-              if (card.active) selector.choose()
-              else selector.select(card.index)
-            }
-          }
         }
       }
     }

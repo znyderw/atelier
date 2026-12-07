@@ -133,5 +133,36 @@ Item {
             compare(activeGifs(), 0)
             sel.items = old
         }
+    
+        function test_click_empty_space_dismisses() {
+            sel.currentIndex = 0
+            tryCompare(sel, 'currentIndex', 0)
+            wait(600)
+            mouseClick(sel, 20, 450)
+            compare(dismissedSpy.count, 1)
+            compare(chosenSpy.count, 0)
+        }
+
+        function test_click_outside_band_dismisses() {
+            mouseClick(sel, 800, 20)
+            compare(dismissedSpy.count, 1)
+        }
+
+        function test_click_side_card_selects_without_dismiss() {
+            wait(600)
+            var c = sel.cardAt(2)
+            var p = c.mapToItem(sel, c.width / 2, 200)
+            mouseClick(sel, p.x, p.y)
+            compare(sel.currentIndex, 2)
+            compare(dismissedSpy.count, 0)
+            compare(chosenSpy.count, 0)
+        }
+
+        function test_click_center_card_chooses() {
+            wait(600)
+            mouseClick(sel, 800, 450)
+            compare(chosenSpy.count, 1)
+            compare(dismissedSpy.count, 0)
+        }
     }
 }

@@ -41,3 +41,10 @@ function isVideo(path) {
   var p = String(path || "")
   return p.length > 0 && !/\.gif$/i.test(p)
 }
+
+// Absolute path -> file:// URL, percent-encoding each segment ('#', '?', '%', spaces...).
+function fileUrl(path) {
+  var p = String(path || "")
+  if (p === "") return ""
+  return "file://" + p.split("/").map(encodeURIComponent).join("/")
+}

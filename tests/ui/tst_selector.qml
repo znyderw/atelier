@@ -37,4 +37,10 @@ TestCase {
     function test_is_video() {
         verify(!Sel.isVideo('/a/b.GIF')); verify(Sel.isVideo('/a/v.mp4'))
         verify(!Sel.isVideo('')); verify(!Sel.isVideo('/a/b.gif')) }
+    function test_file_url() {
+        compare(Sel.fileUrl('/a b/c#1?.png'), 'file:///a%20b/c%231%3F.png')
+        compare(Sel.fileUrl('/x/100%.gif'), 'file:///x/100%25.gif')
+        compare(Sel.fileUrl(''), '')
+        compare(Sel.fileUrl(undefined), '')
+    }
 }
