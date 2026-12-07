@@ -23,4 +23,26 @@ TestCase {
         compare(view.loading, false)
         compare(view.items.length, 0)
     }
+
+    QtObject {
+        id: fake
+        signal workshopResults(int id, var items, string cursor, int total, string code, string error)
+        property var calls: []
+        function searchWorkshop(id, sort, kind, text, cursor) { calls = calls.concat([{id: id, cursor: cursor}]) }
+    }
+    function test_stale_results_are_ignored() {
+        view.explorer = fake
+        view.reload(); view.reload()
+        compare(fake.calls.length, 2)
+        var oldId = fake.calls[0].id, newId = fake.calls[1].id
+        fake.workshopResults(oldId, [{id: 'ws:1', wid: '1', name: 'velho', kind: 'cena', tags: []}], 'c1', 1, '', '')
+        compare(view.items.length, 0)
+        compare(view.loading, true)
+        fake.workshopResults(newId, [{id: 'ws:2', wid: '2', name: 'novo', kind: 'cena', tags: []}], 'c2', 1, '', '')
+        compare(view.items.length, 1)
+        compare(view.items[0].wid, '2')
+        compare(view.cursor, 'c2')
+        compare(view.loading, false)
+        view.explorer = null
+    }
 }

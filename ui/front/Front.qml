@@ -62,8 +62,13 @@ ApplicationWindow {
         var set = {}
         for (var w of (session ? session.wallpapers : [])) { var m = /^workshop:(\d+)$/.exec(w.id); if (m) set[m[1]] = true }
         var r = Pending.settle(pending, set, Date.now(), Pending.WINDOW_MS)
+        var e = Object.assign({}, expired), changed = false
+        for (var wid of r.expired) {
+            if (pending[wid].kind === 'install') { e[wid] = true; changed = true }
+            else tell('a steam ainda não apagou o item. confira na steam.')
+        }
         pending = r.pending
-        if (r.expired.length) { var e = Object.assign({}, expired); for (var wid of r.expired) e[wid] = true; expired = e }
+        if (changed) expired = e
     }
     function selectAll() { libraryPage.selectFirst(); explorePage.selectFirst() }
     function editTheme(id) { page = 2; themesPage.select(id) }

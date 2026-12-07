@@ -99,6 +99,7 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
+        if (source !== 'wallhaven') return
         if (event.key === Qt.Key_Escape && selected) { selected = null; event.accepted = true }
         else if (event.text === '/') { searchField.forceActiveFocus(); event.accepted = true }
     }

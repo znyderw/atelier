@@ -25,7 +25,7 @@ FocusScope {
     property bool started: false
     signal sourceRequested(string source)
 
-    readonly property var explorer: typeof atelierExplorer !== 'undefined' ? atelierExplorer : null
+    property var explorer: typeof atelierExplorer !== 'undefined' ? atelierExplorer : null
     readonly property var installed: {
         var set = {}
         for (var w of (session ? session.wallpapers : [])) {
@@ -59,7 +59,7 @@ FocusScope {
         resetting = reset; loading = true; error = ''
         explorer.searchWorkshop(++requestId, sort, kind, query.trim().slice(0, 100), reset ? '' : cursor)
     }
-    onActiveChanged: if (active && !started) { started = true; reload() }
+    onActiveChanged: if (active) { forceActiveFocus(); if (!started) { started = true; reload() } }
 
     Connections {
         target: page.explorer
