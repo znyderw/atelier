@@ -1,4 +1,4 @@
-# Atelier — Explorar: Workshop (design)
+# Atelier — Explorar: Workshop e temas, e limpeza das cópias de tema (design)
 
 Data: 2026-12-07. Última parte do design aprovado em `2026-12-04-atelier-background-panel-design.md` (seção 5, "Explorar"). A parte do Wallhaven já existe (`ui/front/ExplorePage.qml`, `atelier/explore.py`).
 
@@ -11,6 +11,9 @@ O Pedro quer achar cenas e vídeos novos do Wallpaper Engine sem sair do Atelier
 1. Buscar no Workshop do Wallpaper Engine (app 431960) dentro da página Explorar, vendo só as prévias.
 2. Instalar: o app abre a página do item na Steam; o Pedro se inscreve lá; quando a Steam termina de baixar, o card passa a mostrar "instalado" e o item aparece na biblioteca e no painel. **Decisão do Pedro: opção (a), sem aplicar sozinho.**
 3. Remover um item do Workshop pelo app: o app confere se ele não está em uso, abre a página do item na Steam para o Pedro clicar em "Cancelar inscrição", e o item some da biblioteca quando a Steam apaga a pasta. **Decisão do Pedro: opção (1).**
+
+4. **Temas no Explorar** (pedido do Pedro em 2026-12-07: "meio que seria o workshop só que de temas"): navegar pelos temas da página https://omarchy.org/themes/ dentro do Atelier, instalar e aplicar por lá, e remover temas instalados.
+5. **Parar o acúmulo de cópias de tema** (aprovado pelo Pedro: limpeza automática e corrigir a origem). Em 2026-12-07 havia 328 pastas `atelier-applied-*` em `~/.config/omarchy/themes`, somando 4,9 GB, a mais antiga de 2026-10-30.
 
 ## Não-objetivos
 
@@ -113,6 +116,28 @@ Só A atende os anti-objetivos; não houve escolha a fazer com o Pedro além dis
 - Se puder: diálogo "Para remover "<nome>", cancele a inscrição na página da Steam que vai abrir. A Steam apaga os arquivos e o item some daqui." com botão **ABRIR NA STEAM**. Ao confirmar: abre `steam://url/CommunityFilePage/<n>` e coloca o id em `pending` (remoção).
 - Pesos (`weights.json`) e recentes (`recent.json`) do item removido ficam como estão; o índice já ignora ids que não existem.
 
+### 6. Temas no Explorar
+
+- **Fonte:** a própria página https://omarchy.org/themes/ (HTML estático; em 2026-12-07 tinha 477 temas). Cada card é `<li><a href="<repo GitHub>"><img src="/assets/themes/<slug>.webp" …><span …>Nome</span></a></li>`. O `src/data/themes.json` do repositório `omacom/omarchy-site` tinha só 219 entradas, então **não** é a fonte; a lista tem que bater com a página.
+- **Busca e cache:** Python (`atelier/omarchy_themes.py`), mesma fila própria do Workshop (`atelierWorkshop` vira o objeto do Explorar, ou um irmão dele). HTTPS fixo em `omarchy.org`, timeout de 10 s, resposta até 2 MB. A lista limpa fica em `~/.cache/atelier/omarchy-themes.json` por 24 h; "atualizar" força nova leitura. Sem rede e sem cache: mensagem fixa.
+- **Validação por card (descartar se falhar):** repo casa `^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$`; imagem casa `^/assets/themes/[a-z0-9._-]{1,80}\.webp$` e vira `https://omarchy.org` + caminho; nome com entidades HTML decodificadas, truncado em 60.
+- **Nome da pasta:** a mesma regra do `omarchy-theme-install`: basename do repo sem `.git`, sem prefixo `omarchy-` e sufixo `-theme`, minúsculo, e precisa casar `^[a-z0-9_][a-z0-9._+-]*$`. Instalado = existe `~/.config/omarchy/themes/<nome>` ou `/usr/share/omarchy/themes/<nome>`.
+- **Aba:** terceira fonte no Explorar, `wallhaven  workshop  temas`. Grade com a captura (`PreserveAspectCrop`, só em memória), busca local pelo nome (`/`), badge `✓ instalado`. Detalhes: captura grande, nome, `github.com/<dono>/<repo>`, e:
+  - não instalado: **INSTALAR**;
+  - instalado: **APLICAR** (o caminho de tema que já existe, `session.setTheme(<nome>)`) e "abrir no github".
+- **Instalar não aplica** (mesma linha da decisão (a) do Workshop). O `omarchy theme install` clona **e aplica** na hora, então o Atelier não usa ele: roda `omarchy-git-url-check <repo>`, `git clone --depth 1 -- <repo> <themes>/.atelier-install-<aleatório>` (timeout 120 s), exige `colors.toml` válido na raiz do clone (senão apaga o clone: "esse repositório não é um tema do Omarchy.") e renomeia para `<themes>/<nome>`. Se a pasta já existe, não sobrescreve. Depois, `rescan` para o tema aparecer na aba de temas.
+- **Remover:** na aba de temas do app (`ThemesPage.qml`), temas instalados pelo usuário (pasta em `~/.config/omarchy/themes`, sem `.atelier-owned.json`, não `default`, não `wallpaper-auto`) ganham "remover…". Bloqueado se for o tema de origem ativo (`activeSourceTheme`/`theme.name`). A pasta vai para a lixeira recuperável do Atelier (`~/.local/share/atelier/trash/`), não para `rm -rf`.
+- Temas são de terceiros; o Atelier só clona e lê `colors.toml`/`backgrounds`. Quem aplica continua sendo o `omarchy theme set`, que só copia os arquivos permitidos.
+
+### 7. Cópias de tema aplicado (`atelier-applied-*`)
+
+**Causa (verificada):** cada aplicação de tema ou paleta cria `~/.config/omarchy/themes/atelier-applied-<id>/` com `colors.toml` e a galeria de fundos copiada de `~/.local/state/omarchy/current/theme/backgrounds`. O código tenta `os.link`, mas o `omarchy theme set` copia o tema para `current/theme` a cada troca, então a galeria em `current` são sempre arquivos novos; o link funciona, mas na troca seguinte `current` é recriado e cada pasta fica com o seu próprio conjunto (todas com 1 link, ~15 MB cada). Nada apaga as pastas antigas.
+
+- **Origem:** a galeria passa a ser guardada uma vez só, por conteúdo, em `~/.local/share/atelier/gallery/<sha256><ext>`; cada `atelier-applied-*/backgrounds/<nome>` é um hard link para lá (mesmo sistema de arquivos, btrfs; se o link falhar, copia como hoje). Assim N pastas com a mesma galeria ocupam o espaço de uma.
+- **Limpeza automática:** depois de cada `apply_theme` bem-sucedido, apagar pastas `atelier-applied-*` que tenham `.atelier-owned.json` e **não** sejam: a que acabou de ser aplicada, a de `current/theme.name`, nem uma das 3 mais recentes. Depois, apagar do `gallery/` os arquivos com 1 link só. Falha na limpeza nunca derruba a aplicação (só vai para `atelier.log`).
+- Nunca tocar em pastas sem `.atelier-owned.json` (temas do usuário ou do Omarchy).
+- **Primeira limpeza** (as 328 de hoje): acontece sozinha na primeira aplicação depois da atualização. Na validação no desktop, antes dela, listar o que seria apagado e conferir.
+
 ## Esclarecimentos
 
 Respostas às perguntas da checagem do construtor (todas decididas por mim; nenhuma mudava o que o Pedro pediu):
@@ -132,6 +157,10 @@ Respostas às perguntas da checagem do construtor (todas decididas por mim; nenh
 3. No lugar do selo de peso, resolução, tamanho e inscritos.
 4. Verificação de instalação/remoção só enquanto há algo pendente (foco da janela + a cada 10 s, até 15 min).
 5. Depois de instalado, o card oferece APLICAR, mas nada é aplicado sem clique.
+6. Temas: a fonte é a página do site, não o `themes.json` do repositório (219 contra 477); cache de 24 h.
+7. Temas: instalar só clona, sem aplicar; o Atelier clona por conta própria porque o `omarchy theme install` aplica na hora.
+8. Temas: remover manda para a lixeira do Atelier em vez de apagar.
+9. Cópias: mantém a ativa e as 3 mais recentes; galeria por conteúdo com hard links.
 
 ## O que fica para quem constrói
 
@@ -143,4 +172,7 @@ Respostas às perguntas da checagem do construtor (todas decididas por mim; nenh
 - Testes de `workshop.query` com respostas falsas: parâmetros corretos por ordenação/tipo/texto, limpeza de itens inválidos, limite de 2 MB, timeout, 403/429, URL final fora do host, e **nenhuma mensagem de erro ou log contendo a chave**.
 - Teste do serviço: `rescan` não chama `diagnostics`; `workshopRemovable` recusa item aplicado e item inexistente.
 - Teste de QML para o conjunto `pending` e a marcação "instalado".
+- Testes de temas: leitura da página com HTML falso (cards válidos e inválidos), regra do nome da pasta igual à do Omarchy, instalar com clone falso (sem `colors.toml` → nada fica para trás; pasta existente → não sobrescreve), remover bloqueado no tema ativo.
+- Testes das cópias: N aplicações seguidas deixam só ativa + 3; pastas sem `.atelier-owned.json` intactas; arquivos de galeria iguais compartilham inode; falha na limpeza não falha a aplicação.
+- No desktop (temas): instalar um tema da página sem que ele seja aplicado, aplicar pelo app, remover; e ver `~/.config/omarchy/themes` cair de 4,9 GB para alguns MB depois de uma aplicação.
 - No desktop: buscar, abrir a Steam, inscrever-se num item, ver "instalado" sem reabrir o app, aplicar; cancelar a inscrição pelo fluxo "remover…" e ver o item sumir.
