@@ -116,8 +116,13 @@ def digest(path):
         return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
+def toml_key(key):
+    key=str(key)
+    return key if re.fullmatch(r'[A-Za-z0-9_-]+',key) else json.dumps(key)
+
+
 def toml_value(value):
-    if isinstance(value,dict): return '{'+', '.join(json.dumps(str(k))+' = '+toml_value(v) for k,v in value.items())+'}'
+    if isinstance(value,dict): return '{'+', '.join(toml_key(k)+' = '+toml_value(v) for k,v in value.items())+'}'
     if isinstance(value,list): return '['+', '.join(toml_value(v) for v in value)+']'
     if isinstance(value,(str,int,float,bool)): return json.dumps(value,ensure_ascii=False,allow_nan=False)
     if hasattr(value,'isoformat'): return value.isoformat()
@@ -125,7 +130,7 @@ def toml_value(value):
 
 
 def palette_toml(palette):
-    text=''.join(json.dumps(str(key))+' = '+toml_value(value)+'\n' for key,value in palette.items())
+    text=''.join(toml_key(key)+' = '+toml_value(value)+'\n' for key,value in palette.items())
     tomllib.loads(text)
     return text.encode()
 
