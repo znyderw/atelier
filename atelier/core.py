@@ -57,7 +57,16 @@ class Paths:
         return any((e.get('id') if isinstance(e,dict) else e)==plugin_id for e in listed if isinstance(e,(dict,str)))
 
     @property
+    def background_choice(self): return self.data/'background-plugin'
+
+    @property
     def active_plugin_id(self):
+        # The plugin last chosen by tools/background_switch.py wins over shell.json,
+        # so login activation never falls back to the old plugin by accident.
+        try: choice=self.background_choice.read_text().strip()
+        except OSError: choice=''
+        if choice==ATELIER_PLUGIN_ID and self.atelier_plugin_dir.is_dir(): return ATELIER_PLUGIN_ID
+        if choice==PER_MONITOR_PLUGIN_ID: return PER_MONITOR_PLUGIN_ID
         if self.atelier_plugin_dir.is_dir() and self.plugin_enabled(ATELIER_PLUGIN_ID): return ATELIER_PLUGIN_ID
         return PER_MONITOR_PLUGIN_ID
 

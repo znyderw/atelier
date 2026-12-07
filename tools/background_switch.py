@@ -108,9 +108,15 @@ def _caps(paths, runner):
     return Desktop(paths,Store(paths),runner=runner).capabilities()
 
 
+def remember(paths, plugin_id):
+    paths.background_choice.parent.mkdir(parents=True,exist_ok=True)
+    paths.background_choice.write_text(plugin_id+'\n')
+
+
 def enable(paths, runner=run, sleep=time.sleep):
     if not paths.atelier_plugin_dir.is_dir(): raise AtelierError('Plugin do Atelier não instalado; rode install antes.')
     if paths.plugin_enabled(NEW_ID) and _caps(paths,runner).get('engine')=='supervisor':
+        remember(paths,NEW_ID)
         return {'active':NEW_ID,'backup':None,'unchanged':True}
     ensure_registered(runner,sleep)
     backup=None
@@ -123,6 +129,7 @@ def enable(paths, runner=run, sleep=time.sleep):
         shutil.copy2(paths.shell_json,backup)
     ok,_=_switch(paths,runner,sleep,OLD_ID,NEW_ID,True,skip_off=not paths.plugin_enabled(OLD_ID))
     if ok:
+        remember(paths,NEW_ID)
         return {'active':NEW_ID,'backup':str(backup) if backup else None}
     try: _rollback(paths,runner,sleep,force=True)
     except AtelierError as exc: raise AtelierError('O fundo do Atelier não respondeu e o plugin anterior também não: '+str(exc)) from exc
@@ -133,10 +140,12 @@ def _rollback(paths, runner, sleep, force=False):
     if not force:
         caps=_caps(paths,runner)
         if paths.plugin_enabled(OLD_ID) and caps.get('apply') and caps.get('engine')!='supervisor':
+            remember(paths,OLD_ID)
             return {'active':OLD_ID,'unchanged':True}
     ok,error=_switch(paths,runner,sleep,NEW_ID,OLD_ID,False,skip_off=not force and not paths.plugin_enabled(NEW_ID))
     if not ok:
         raise AtelierError('O plugin anterior não confirmou a ponte Atelier após o rollback.'+(' '+str(error) if error else ''))
+    remember(paths,OLD_ID)
     return {'active':OLD_ID}
 
 

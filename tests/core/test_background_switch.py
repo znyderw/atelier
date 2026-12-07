@@ -78,6 +78,16 @@ class Switch(unittest.TestCase):
         self.install();self.assertEqual(self.p.plugin,self.p.old_plugin_dir/'Background.qml')
         atomic_json(self.p.shell_json,{'plugins':[{'id':NEW}]})
         self.assertEqual(self.p.plugin,self.p.atelier_plugin_dir/'Background.qml')
+    def test_activate_keeps_chosen_plugin_when_registry_drifts(self):
+        # Login autostart must not fall back to the old plugin when shell.json lost the new one.
+        self.install();bs.remember(self.p,NEW);atomic_json(self.p.shell_json,{'plugins':[{'id':OLD}]})
+        self.assertEqual(self.p.active_plugin_id,NEW)
+        bs.remember(self.p,OLD);self.assertEqual(self.p.active_plugin_id,OLD)
+    def test_switch_records_choice(self):
+        self.install();bs.enable(self.p,self.runner,lambda _:None)
+        self.assertEqual(self.p.background_choice.read_text().strip(),NEW)
+        bs.rollback(self.p,self.runner,lambda _:None)
+        self.assertEqual(self.p.background_choice.read_text().strip(),OLD)
     def test_activate_recovers_active_plugin(self):
         self.install();atomic_json(self.p.shell_json,{'plugins':[{'id':NEW}]})
         (self.p.atelier_plugin_dir/'Background.qml').write_text('    function atelierCapabilities(): string {\n    function atelierApply(screenName: string, payload: string): string {\n')
