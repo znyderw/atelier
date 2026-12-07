@@ -39,7 +39,7 @@ def _params(key, sort, kind, text, cursor, anime=False):
     if kind == 'cenas': params.append(('requiredtags[1]', 'Scene'))
     elif kind == 'videos': params.append(('requiredtags[1]', 'Video'))
     excluded = [] if kind in ('cenas', 'videos') else ['Web', 'Application']
-    if not anime: excluded.append('Anime')
+    if not anime: excluded += ['Anime', 'Girls']
     params += [(f'excludedtags[{i}]', tag) for i, tag in enumerate(excluded)]
     return params
 

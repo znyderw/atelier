@@ -78,8 +78,8 @@ class Query(unittest.TestCase):
 
     def test_hides_anime_unless_asked(self):
         def excluded(p): return [v[0] for k, v in p.items() if k.startswith('excludedtags[')]
-        self.assertEqual(excluded(self.run_query(kind='todos').params()), ['Web', 'Application', 'Anime'])
-        self.assertEqual(excluded(self.run_query(kind='cenas').params()), ['Anime'])
+        self.assertEqual(excluded(self.run_query(kind='todos').params()), ['Web', 'Application', 'Anime', 'Girls'])
+        self.assertEqual(excluded(self.run_query(kind='cenas').params()), ['Anime', 'Girls'])
         self.assertEqual(excluded(self.run_query(kind='videos', anime=True).params()), [])
         self.assertEqual(excluded(self.run_query(kind='todos', anime=True).params()), ['Web', 'Application'])
 
