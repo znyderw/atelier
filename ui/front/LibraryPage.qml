@@ -6,6 +6,7 @@ FocusScope {
     id: page
     property var session
     property var app
+    property var pending: ({})
     property string source: 'all'
     property string kind: 'all'
     property bool onlyFavorites: false
@@ -137,12 +138,30 @@ FocusScope {
             text: menu.item.origin === 'Workshop' ? 'abrir na steam' : 'remover da biblioteca…'
             enabled: menu.item.origin === 'Workshop' || !!menu.item.managed
             onTriggered: {
-                if (menu.item.origin === 'Workshop') {
-                    var n = String(menu.item.id).replace(/^workshop:/, '')
-                    if (/^\d+$/.test(n)) Qt.openUrlExternally('steam://url/CommunityFilePage/' + n)
-                } else { removeDialog.item = menu.item; removeDialog.open() }
+                if (menu.item.origin === 'Workshop') page.openSteam(menu.item.id)
+                else { removeDialog.item = menu.item; removeDialog.open() }
             }
         }
+        Action {
+            text: menu.item.origin === 'Workshop' ? 'remover…' : ''
+            onTriggered: page.askWorkshopRemoval(menu.item)
+        }
+    }
+    function workshopNumber(id) { var n = String(id).replace(/^workshop:/, ''); return /^\d+$/.test(n) ? n : '' }
+    function openSteam(id) { var n = workshopNumber(id); if (n) Qt.openUrlExternally('steam://url/CommunityFilePage/' + n) }
+    function askWorkshopRemoval(item) {
+        session.workshopRemovable(item.id, function(result, error) {
+            if (error || !result || !result.ok) { app.tell(error || 'não foi possível remover agora.'); return }
+            workshopRemoveDialog.item = item; workshopRemoveDialog.open()
+        })
+    }
+    PixelDialog {
+        id: workshopRemoveDialog
+        property var item: ({})
+        title: 'remover'
+        message: 'Para remover "' + (item.name || '') + '", cancele a inscrição na página da Steam que vai abrir. A Steam apaga os arquivos e o item some daqui.'
+        okText: 'ABRIR NA STEAM'
+        onAccepted: { page.openSteam(item.id); var n = page.workshopNumber(item.id); if (n) page.app.addPending(n, 'remove') }
     }
     PixelDialog {
         id: removeDialog

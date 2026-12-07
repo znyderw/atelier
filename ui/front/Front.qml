@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import ".."
+import "pending.js" as Pending
 
 // Atelier interface (design: Atelier_front). Same session API as the classic ui/Main.qml.
 ApplicationWindow {
@@ -17,6 +18,10 @@ ApplicationWindow {
     readonly property var session: live ? liveLoader.item : demo
     property int page: 0
     property string toastText: ''
+    // Workshop ids waiting on Steam (see pending.js); `expired` holds the ones past the window.
+    property var pending: ({})
+    property var expired: ({})
+    readonly property bool hasPending: Object.keys(pending).length > 0
 
     Binding { target: Style; property: 'theme'; value: typeof atelierTheme !== 'undefined' && atelierTheme ? atelierTheme.palette : ({}) }
     Loader { id: liveLoader; active: win.live; sourceComponent: Component { LiveSession {} } }
@@ -26,6 +31,16 @@ ApplicationWindow {
         ignoreUnknownSignals: true
         function onMessage(message) { if (message !== 'Operação concluída.') win.tell(message) }
     }
+
+    Timer {
+        interval: Pending.TICK_MS; repeat: true; running: win.hasPending
+        onTriggered: { win.session.rescan(function() { win.settlePending() }); win.settlePending() }
+    }
+    Connections {
+        target: Qt.application
+        function onStateChanged() { if (Qt.application.state === Qt.ApplicationActive && win.hasPending) win.session.rescan(function() { win.settlePending() }) }
+    }
+    Connections { target: win.session; ignoreUnknownSignals: true; function onWallpapersChanged() { win.settlePending() } }
 
     readonly property var monitorNames: (session && session.monitors) || []
     readonly property string currentId: session ? (session.applied[String(session.monitorIndex)] || '') : ''
@@ -38,6 +53,18 @@ ApplicationWindow {
     function wallpaperById(id) { return (id && session && session.wallpapers.find(w => w.id === id)) || null }
     function tell(message) { toastText = message; toast.restart() }
     function navigate(index) { page = index }
+    function addPending(wid, kind) {
+        pending = Pending.add(pending, wid, kind, Date.now())
+        var e = Object.assign({}, expired); delete e[wid]; expired = e
+    }
+    function recheck(wid) { addPending(wid, 'install'); if (session) session.rescan(function() { win.settlePending() }) }
+    function settlePending() {
+        var set = {}
+        for (var w of (session ? session.wallpapers : [])) { var m = /^workshop:(\d+)$/.exec(w.id); if (m) set[m[1]] = true }
+        var r = Pending.settle(pending, set, Date.now(), Pending.WINDOW_MS)
+        pending = r.pending
+        if (r.expired.length) { var e = Object.assign({}, expired); for (var wid of r.expired) e[wid] = true; expired = e }
+    }
     function selectAll() { libraryPage.selectFirst(); explorePage.selectFirst() }
     function editTheme(id) { page = 2; themesPage.select(id) }
     function canApply() { return !live || (session.desktopEnabled && !session.busy && session.monitors.length > 0 && session.monitorIndex >= 0) }
@@ -86,8 +113,8 @@ ApplicationWindow {
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: header.bottom; anchors.bottom: parent.bottom
         anchors.leftMargin: 36; anchors.rightMargin: 36; anchors.bottomMargin: 16
         currentIndex: win.page
-        LibraryPage { id: libraryPage; session: win.session; app: win }
-        ExplorePage { id: explorePage; session: win.session; app: win; active: win.page === 1 }
+        LibraryPage { id: libraryPage; session: win.session; app: win; pending: win.pending }
+        ExplorePage { id: explorePage; session: win.session; app: win; pending: win.pending; expired: win.expired; active: win.page === 1 }
         ThemesPage { id: themesPage; session: win.session; app: win }
     }
 

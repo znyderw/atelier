@@ -9,6 +9,7 @@ Item {
     property string name: ''
     property bool selected: false
     property bool favorite: false
+    property bool remote: false
     property color accent: Style.accent
     signal clicked()
     signal rightClicked()
@@ -28,6 +29,7 @@ Item {
             source: tile.source
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            cache: !tile.remote
             sourceSize.width: 520
         }
         Rectangle {

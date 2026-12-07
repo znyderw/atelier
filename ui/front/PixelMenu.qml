@@ -7,7 +7,8 @@ Menu {
     background: Rectangle { implicitWidth: 230; color: Style.panel; border.width: 1; border.color: Style.fg }
     delegate: MenuItem {
         id: entry
-        implicitHeight: 32
+        visible: text !== ''
+        implicitHeight: visible ? 32 : 0
         contentItem: Text {
             leftPadding: 10
             text: entry.text; textFormat: Text.PlainText

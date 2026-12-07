@@ -39,4 +39,14 @@ QtObject {
     function removeWallpaper(id) { call('remove',{id:id}) }
     function refresh() { call('refresh') }
     function saveWallhaven(url,monitor) { call('wallhaven',{url:url,monitor:monitor || ''}) }
+    // Silent calls (no busy/toast): rescan and workshopRemovable answer through atelierBackend.replied.
+    property int lastToken: 0
+    property var waiting: ({})
+    function quiet(action,args,onDone) { var t=++lastToken; waiting[t]=onDone; atelierBackend.quiet(action,JSON.stringify(args || {}),t) }
+    function rescan(onDone) { quiet('rescan',{},onDone) }
+    function workshopRemovable(id,onDone) { quiet('workshopRemovable',{id:id},onDone) }
+    Component.onCompleted: atelierBackend.replied.connect(function(token,result,error) {
+        var cb=waiting[token]; delete waiting[token]
+        if(cb) cb(result,error)
+    })
 }

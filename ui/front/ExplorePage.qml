@@ -7,6 +7,8 @@ FocusScope {
     id: page
     property var session
     property var app
+    property var pending: ({})
+    property var expired: ({})
     property bool active: false
     property string source: 'wallhaven'
     property string mode: 'toplist'
@@ -35,7 +37,7 @@ FocusScope {
 
     onActiveChanged: if (active && !started) { started = true; reload() }
 
-    function selectFirst() { if (items.length) selected = items[0] }
+    function selectFirst() { if (source === 'wallhaven' && items.length) selected = items[0] }
     function setMode(value) { mode = value; reload() }
     function reload() { selected = null; items = []; pageNumber = 0; lastPage = 1; fetch(true) }
 
@@ -104,12 +106,13 @@ FocusScope {
     // ---------- filter row ----------
     Item {
         id: filters
+        visible: page.source === 'wallhaven'
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
         height: 42
         Row {
             anchors.verticalCenter: parent.verticalCenter; spacing: 26
             FTab { text: 'wallhaven'; active: page.source === 'wallhaven'; accent: Style.cyan; onClicked: page.source = 'wallhaven' }
-            FTab { text: 'workshop'; active: page.source === 'workshop'; accent: Style.cyan; onClicked: { page.source = 'workshop'; page.selected = null } }
+            FTab { text: 'workshop'; active: false; accent: Style.cyan; onClicked: { page.source = 'workshop'; page.selected = null } }
             Text { visible: page.source === 'wallhaven'; text: '//'; color: Style.dim; font.family: Style.mono; font.pixelSize: 12 }
             FTab { visible: page.source === 'wallhaven'; text: 'populares'; active: page.mode === 'toplist'; accent: 'transparent'; onClicked: page.setMode('toplist') }
             FTab { visible: page.source === 'wallhaven'; text: 'recentes'; active: page.mode === 'date_added'; accent: 'transparent'; onClicked: page.setMode('date_added') }
@@ -180,22 +183,13 @@ FocusScope {
         }
     }
 
-    // ---------- workshop (next step) ----------
-    PixelPanel {
+    WorkshopView {
+        id: workshop
         visible: page.source === 'workshop'
-        anchors.top: filters.bottom; anchors.topMargin: 40; anchors.horizontalCenter: parent.horizontalCenter
-        width: 520; height: 30 + workshopText.implicitHeight + 60
-        title: 'workshop'
-        Column {
-            id: workshopText
-            x: 18; y: 18; width: parent.width - 36; spacing: 14
-            Text {
-                width: parent.width; wrapMode: Text.Wrap
-                text: 'A busca no Workshop usa a sua chave da Steam e chega na próxima etapa. Por enquanto dá para navegar no Wallhaven aqui, ou abrir o Workshop na Steam.'
-                color: Style.soft; font.family: Style.sans; font.pixelSize: 14; lineHeight: 1.3
-            }
-            TextLink { text: 'abrir o workshop na steam'; lineColor: Style.cyan; onClicked: Qt.openUrlExternally('steam://openurl/https://steamcommunity.com/app/431960/workshop/') }
-        }
+        anchors.fill: parent
+        session: page.session; app: page.app; pending: page.pending; expired: page.expired
+        active: page.active && page.source === 'workshop'
+        onSourceRequested: function(name) { page.source = name }
     }
 
     // ---------- details ----------

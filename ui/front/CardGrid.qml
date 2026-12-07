@@ -8,6 +8,7 @@ Item {
     property real minCardWidth: 300
     property real gap: 14
     property string selectedId: ''
+    property bool remote: false
     property var favorites: ({})
     property color accent: Style.accent
     property var badgeFor: function(item) { return '' }
@@ -40,6 +41,7 @@ Item {
             name: modelData.name || ''
             badge: root.badgeFor(modelData)
             badgeRight: root.badgeRightFor(modelData)
+            remote: root.remote
             favorite: !!root.favorites[modelData.id]
             selected: root.selectedId === modelData.id
             accent: root.accent

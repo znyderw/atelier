@@ -38,6 +38,8 @@ QtObject {
     function importImage(url) {}
     function saveWallhaven(url,monitor) {}
     function refresh() {}
+    function rescan(onDone) {}
+    function workshopRemovable(id,onDone) {}
     function removeWallpaper(id) {}
     function loadTheme(item) {
         let next=Object.assign({}, original);

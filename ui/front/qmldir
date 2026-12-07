@@ -10,5 +10,6 @@ PixelMenu 1.0 PixelMenu.qml
 PixelDialog 1.0 PixelDialog.qml
 LibraryPage 1.0 LibraryPage.qml
 ExplorePage 1.0 ExplorePage.qml
+WorkshopView 1.0 WorkshopView.qml
 ThemesPage 1.0 ThemesPage.qml
 WheelScroll 1.0 WheelScroll.qml
