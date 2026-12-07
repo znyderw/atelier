@@ -25,7 +25,7 @@ def main():
     except ImportError:
         print('PySide6 indisponível. Consulte README.md. Nenhuma integração foi alterada.',file=sys.stderr); return 2
     app=QGuiApplication([sys.argv[0]]+qtargs)
-    app.setApplicationName('Atelier'); app.setApplicationVersion('0.4.0')
+    app.setApplicationName('Atelier'); app.setApplicationVersion('0.5.0')
     app.setOrganizationName('Atelier')
     from atelier.core import Paths, Store, Desktop
     paths=Paths(); handle=None; backend=None; server=None
