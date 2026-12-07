@@ -241,3 +241,23 @@ Branch `etapa-3`, medido no desktop do Pedro (i3-9100F, GTX 1650 4 GB, driver 61
 - Recentes: aplicar pelo `atelier-cli` grava `recent.json` e o item vai para o topo do índice (`recent: 0`, com o selo de peso).
 - Busca: "medieval" encontra os itens com a tag `Medieval`.
 - Pendente com o Pedro (visual): painel (abas, `Tab`, busca, `r`, selo), app (selo nos cards, linha de peso, "esconder pesados") e o tempo de abertura do painel.
+
+## Explorar: workshop e temas — 2026-12-07
+
+Suítes: core 248 OK, Qt 8 OK, QML 76 passed.
+
+Workshop (API real, chave do Pedro, sem imprimir a chave):
+- populares / recentes / votados: 24 itens cada, próxima página presente, ~1 s por busca.
+- busca "forest": 24 itens (11.105 no total); filtro cenas só `cena`, vídeos só `vídeo`; página 2 carrega pelo cursor.
+- prévias em `https://images.steamusercontent.com/ugc/…`; `atelier.log` não contém a chave.
+
+Temas (omarchy.org):
+- lista com 473 temas; `batroun` aparece como instalado.
+- instalar `851`: 0,7 s, `theme.name` não mudou, aparece na aba de temas como "Personalizado", nenhuma `.atelier-install-*` sobrou; remover mandou para `~/.local/share/atelier/trash/theme-*`.
+
+Cópias de tema:
+- dry-run antes: 337 pastas `atelier-applied-*`, 334 a apagar, 3 ficam (incluindo a ativa), nenhuma sem `.atelier-owned.json` na lista.
+- reaplicado o tema de origem ativo (mesma aparência): 1,1 s; ficaram 3 cópias, `theme.name` entre elas; galeria com arquivos de 2 links.
+- `~/.config/omarchy/themes`: 4,8 GB → 163 MB.
+
+Pendente de conferência do Pedro na tela: abas do Explorar (workshop/temas), `/` e Esc em cada aba e ao voltar para o wallhaven, instalar pelo Steam e ver "instalado" sem reabrir, "remover…" (cancelar inscrição) e o item sumir.
