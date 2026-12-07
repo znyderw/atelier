@@ -1,5 +1,6 @@
 """Theme list from omarchy.org/themes and theme installation for the Explorar page."""
 import html as htmllib
+from http.client import HTTPException
 import json
 import re
 import shutil
@@ -60,7 +61,7 @@ def _fetch(opener, timeout=10):
             if final.scheme != 'https' or final.hostname != 'omarchy.org': raise ThemeListError(NETWORK)
             data = response.read(LIMIT + 1)
     except ThemeListError: raise ThemeListError(NETWORK) from None
-    except (socket.timeout, TimeoutError, URLError, OSError, ValueError): raise ThemeListError(NETWORK) from None
+    except (socket.timeout, TimeoutError, URLError, HTTPException, OSError, ValueError): raise ThemeListError(NETWORK) from None
     if len(data) > LIMIT: raise ThemeListError('resposta grande demais.')
     try: return data.decode('utf-8')
     except UnicodeError: raise ThemeListError('não foi possível ler a lista de temas.') from None

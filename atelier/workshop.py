@@ -1,5 +1,6 @@
 """Steam Workshop client for the Explorar page (Wallpaper Engine, appid 431960)."""
 import json
+from http.client import HTTPException
 import re
 import socket
 from urllib.error import HTTPError, URLError
@@ -86,7 +87,7 @@ def query(key, *, sort='populares', kind='todos', text='', cursor='*', opener=No
         if isinstance(exc.reason, (socket.timeout, TimeoutError)):
             raise WorkshopError('a steam não respondeu a tempo.') from None
         raise WorkshopError(NETWORK) from None
-    except (OSError, ValueError): raise WorkshopError(NETWORK) from None
+    except (HTTPException, OSError, ValueError): raise WorkshopError(NETWORK) from None
     if len(data) > LIMIT: raise WorkshopError('resposta grande demais.')
     try:
         payload = json.loads(data)['response']

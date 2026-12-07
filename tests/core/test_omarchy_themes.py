@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 from pathlib import Path
@@ -36,12 +37,17 @@ class Response(io.BytesIO):
     def __exit__(self, *a): self.close()
 
 
+class Truncated(Response):
+    def read(self, n=-1): raise http.client.IncompleteRead(b'')
+
+
 class Opener:
-    def __init__(self): self.calls = 0; self.fail = False; self.url = PAGE
+    def __init__(self): self.calls = 0; self.fail = False; self.truncate = False; self.body = HTML; self.url = PAGE
     def __call__(self, request, timeout=None):
         self.calls += 1
+        if self.truncate: return Truncated(b'')
         if self.fail: raise URLError('boom secret')
-        return Response(HTML.encode(), self.url)
+        return Response(self.body.encode(), self.url)
 
 
 class Parse(unittest.TestCase):
@@ -78,6 +84,18 @@ class Listing(unittest.TestCase):
     def test_stale_cache_on_failure(self):
         op = Opener(); list_themes(self.paths, opener=op, now=lambda: 0.0)
         op.fail = True
+        self.assertEqual(len(list_themes(self.paths, opener=op, now=lambda: 999999.0)), 3)
+
+    def test_truncated_body(self):
+        op = Opener(); op.truncate = True
+        with self.assertRaises(ThemeListError) as ctx: list_themes(self.paths, opener=op)
+        self.assertEqual(str(ctx.exception), 'não foi possível falar com o omarchy.org.')
+        op.truncate = False; list_themes(self.paths, opener=op, now=lambda: 0.0); op.truncate = True
+        self.assertEqual(len(list_themes(self.paths, opener=op, now=lambda: 999999.0)), 3)
+
+    def test_unparsable_page_with_stale_cache(self):
+        op = Opener(); list_themes(self.paths, opener=op, now=lambda: 0.0)
+        op.body = '<html></html>'
         self.assertEqual(len(list_themes(self.paths, opener=op, now=lambda: 999999.0)), 3)
 
     def test_no_cache_failure(self):

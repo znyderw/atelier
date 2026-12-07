@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 from pathlib import Path
@@ -33,6 +34,10 @@ def item(**kw):
             'title': 'Witcher IV Forest', 'subscriptions': 25,
             'tags': [{'tag': t} for t in ('Scene', 'Game', 'Wallpaper', '3840 x 2160', 'Everyone')]}
     base.update(kw); return base
+
+
+class Truncated(Response):
+    def read(self, n=-1): raise http.client.IncompleteRead(b'')
 
 
 class Recorder:
@@ -116,6 +121,7 @@ class Query(unittest.TestCase):
             (raiser(HTTPError(full, 500, 'x', {}, None)), 'não foi possível falar com a steam.'),
             (lambda *a, **k: Response(b'x' * (2 * 1024 * 1024 + 1)), 'resposta grande demais.'),
             (lambda *a, **k: Response(b'not json ' + full.encode()), 'resposta inválida da steam.'),
+            (lambda *a, **k: Truncated(b''), 'não foi possível falar com a steam.'),
             (lambda *a, **k: Response(b'[1]'), 'resposta inválida da steam.'),
             (lambda *a, **k: Response(body(), url='https://evil.example/x'), 'não foi possível falar com a steam.'),
         ]
