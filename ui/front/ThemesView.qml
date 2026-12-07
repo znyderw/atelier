@@ -28,7 +28,7 @@ FocusScope {
         return set
     }
 
-    function isInstalled(item) { return !!item && (!!item.installed || !!have[item.folder]) }
+    function isInstalled(item) { return !!item && (session && session.themes ? !!have[item.folder] : !!item.installed) }
     function repoUrl(item) { return item && item.repo ? (/^https?:\/\//.test(item.repo) ? item.repo : 'https://' + item.repo) : '' }
     function repoLabel(item) { return item && item.repo ? String(item.repo).replace(/^https?:\/\//, '') : '' }
     function load(refresh) {

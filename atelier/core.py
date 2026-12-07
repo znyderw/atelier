@@ -310,7 +310,7 @@ class Library:
     def themes(self):
         names=set(self.store.load()['themes'])
         for root in (self.p.stock,self.p.user):
-            if root.is_dir(): names.update(p.name for p in root.iterdir() if p.is_dir() and (p/'colors.toml').is_file())
+            if root.is_dir(): names.update(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith('.') and (p/'colors.toml').is_file())
         result=[]
         for name in sorted(n for n in names-{'wallpaper-auto','wallpaper-palette'} if not n.startswith('atelier-applied-')):
             try:
@@ -359,6 +359,9 @@ class Library:
         theme=self.p.current/'theme.name'
         active=theme.read_text().strip() if theme.is_file() else ''
         if name in (active,self.store.load().get('activeSourceTheme')): raise AtelierError('O tema está em uso. Troque-o antes de remover.')
+        legacy=self.store.legacy()
+        policies=[legacy]+[w for w in legacy.get('wallpapers',{}).values() if isinstance(w,dict)]
+        if any(w.get('mode')=='fixed' and w.get('theme')==name for w in policies): raise AtelierError('O tema está em uso. Troque-o antes de remover.')
         trash=self.p.data/'trash'/('theme-'+uuid.uuid4().hex)
         trash.parent.mkdir(parents=True,exist_ok=True); shutil.move(str(folder),str(trash))
 

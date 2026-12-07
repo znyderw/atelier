@@ -466,3 +466,22 @@ class SilentActions(unittest.TestCase):
         for name in ('default','owned','active'):
             with self.assertRaises(AtelierError): service.dispatch('removeUserTheme',{'id':name})
         for folder in (self.default.parent,owned,active): self.assertTrue(folder.is_dir())
+
+    def test_remove_user_theme_refuses_in_use_and_reserved(self):
+        def theme(name):
+            folder=self.p.user/name; folder.mkdir(parents=True,exist_ok=True)
+            (folder/'colors.toml').write_text('background="#161e2a"\n'); return folder
+        src=theme('src'); glob=theme('glob'); per=theme('per'); free=theme('free')
+        self.store.update(lambda d:d.update(activeSourceTheme='src'))
+        atomic_json(self.p.legacy,{'mode':'fixed','theme':'glob','wallpapers':{'w':{'mode':'fixed','theme':'per'},'x':{'mode':'auto'}}})
+        service=Service(self.p)
+        for name in ('default','src','glob','per'):
+            with self.assertRaises(AtelierError): service.dispatch('removeUserTheme',{'id':name})
+        for folder in (self.default.parent,src,glob,per): self.assertTrue(folder.is_dir())
+        service.dispatch('removeUserTheme',{'id':'free'}); self.assertFalse(free.exists())
+
+    def test_themes_skips_hidden_temp_dirs(self):
+        hidden=self.p.user/'.atelier-install-abc'; hidden.mkdir(parents=True)
+        (hidden/'colors.toml').write_text('background="#161e2a"\nforeground="#EEEFEE"\naccent="#757c96"\ngreen="#a7c4da"\n')
+        ids=[t['id'] for t in self.lib.themes()]
+        self.assertIn('default',ids); self.assertNotIn('.atelier-install-abc',ids)

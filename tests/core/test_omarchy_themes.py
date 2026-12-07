@@ -64,7 +64,7 @@ class Parse(unittest.TestCase):
     def test_folder_name(self):
         self.assertEqual(folder_name('https://github.com/gaius-codius/omarchy-batroun-theme'), 'batroun')
         self.assertEqual(folder_name('https://github.com/JJDizz1L/aetheria'), 'aetheria')
-        self.assertEqual(folder_name('https://github.com/a/omarchy-Foo-Theme.git'), 'foo')
+        self.assertEqual(folder_name('https://github.com/a/omarchy-Foo-Theme.git'), 'foo-theme')
         self.assertIsNone(folder_name('https://github.com/a/-x'))
 
 

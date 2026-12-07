@@ -31,8 +31,7 @@ class ThemeListError(AtelierError): pass
 
 
 def folder_name(repo):
-    name = repo.rstrip('/').rsplit('/', 1)[-1].lower()
-    name = name.removesuffix('.git').removeprefix('omarchy-').removesuffix('-theme')
+    name = repo.rstrip('/').rsplit('/', 1)[-1].removesuffix('.git').removeprefix('omarchy-').removesuffix('-theme').lower()
     return name if FOLDER.fullmatch(name) else None
 
 

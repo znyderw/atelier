@@ -90,6 +90,49 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(messages,[]); self.assertFalse(any(busy)); self.assertFalse(backend.busy)
             finally: backend.close()
 
+    def test_replied_reaches_qml_as_js_objects(self):
+        from atelier.core import Paths
+        from atelier.service import Service
+        from PySide6.QtQml import QQmlComponent
+        QGuiApplication.instance() or QGuiApplication([])
+        with tempfile.TemporaryDirectory() as temp:
+            paths=Paths(home=Path(temp)/'home',stock=Path(temp)/'stock',data=Path(temp)/'data'); paths.home.mkdir()
+            project=paths.home/'.local/share/Steam/steamapps/workshop/content/431960/123'; project.mkdir(parents=True)
+            (project/'preview.jpg').write_bytes(b'preview')
+            (project/'project.json').write_text('{"type":"scene","title":"A scene","preview":"preview.jpg"}')
+            backend=Backend(Service(paths),Images(paths))
+            engine=QQmlApplicationEngine()
+            engine.rootContext().setContextProperty('atelierBackend',backend)
+            qml=b"""import QtQuick
+Item {
+    property var seen: ({})
+    Connections {
+        target: atelierBackend
+        function onReplied(token, result, error) {
+            var s = seen
+            s[token] = { ok: result && result.ok === true, n: result && result.wallpapers ? result.wallpapers.length : -1, id: result && result.wallpapers && result.wallpapers.length ? result.wallpapers[0].id : '' }
+            seen = s
+        }
+    }
+}
+"""
+            comp=QQmlComponent(engine); comp.setData(qml,QUrl('inline.qml'))
+            obj=comp.create()
+            self.assertIsNotNone(obj,comp.errorString())
+            try:
+                loop=QEventLoop(); got=[]
+                def done(*a):
+                    got.append(a)
+                    if len(got)==2: loop.quit()
+                backend.replied.connect(done)
+                backend.quiet('workshopRemovable','{"id":"workshop:123"}',1); backend.quiet('rescan','{}',2)
+                deadline=QTimer(); deadline.setSingleShot(True); deadline.timeout.connect(loop.quit); deadline.start(20000)
+                loop.exec(); deadline.stop()
+                self.assertEqual(len(got),2)
+                seen=obj.property('seen').toVariant() if hasattr(obj.property('seen'),'toVariant') else obj.property('seen')
+                self.assertTrue(seen['1']['ok']); self.assertEqual(seen['2']['n'],1); self.assertEqual(seen['2']['id'],'workshop:123')
+            finally: backend.close()
+
     def _wait(self,signal,count=1):
         app=QGuiApplication.instance() or QGuiApplication([])
         got=[]; loop=QEventLoop()

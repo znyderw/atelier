@@ -8,6 +8,7 @@ Menu {
     delegate: MenuItem {
         id: entry
         visible: text !== ''
+        enabled: text !== ''
         implicitHeight: visible ? 32 : 0
         contentItem: Text {
             leftPadding: 10

@@ -12,7 +12,7 @@ class Backend(QObject):
     changed=Signal()
     finished=Signal(object, str)
     message=Signal(str)
-    replied=Signal(int, object, str)
+    replied=Signal(int, 'QVariant', str)
     _quiet_done=Signal(int, object, str)
     def __init__(self,service=None,images=None):
         super().__init__()
@@ -124,7 +124,7 @@ class Explorer(QObject):
             except Exception as exc: self.themeInstalled.emit(repo,'',self._unexpected(exc))
         self.pool.submit(work)
 
-    def close(self): self.pool.shutdown(wait=True,cancel_futures=True)
+    def close(self): self.pool.shutdown(wait=False,cancel_futures=True)
 
 # The QML images request thumbnails lazily on Qt's image loading thread.
 # Sources are registered by the backend, never interpreted as arbitrary paths.
