@@ -83,6 +83,12 @@ class Switch(unittest.TestCase):
         self.install();bs.remember(self.p,NEW);atomic_json(self.p.shell_json,{'plugins':[{'id':OLD}]})
         self.assertEqual(self.p.active_plugin_id,NEW)
         bs.remember(self.p,OLD);self.assertEqual(self.p.active_plugin_id,OLD)
+    def test_rollback_without_old_plugin_is_clear_error(self):
+        self.install();bs.enable(self.p,self.runner,lambda _:None);self.calls.clear()
+        import shutil;shutil.rmtree(self.p.old_plugin_dir)
+        with self.assertRaises(AtelierError) as ctx: bs.rollback(self.p,self.runner,lambda _:None)
+        self.assertIn('não está instalado',str(ctx.exception))
+        self.assertEqual(self.plugin_calls(),[])
     def test_switch_records_choice(self):
         self.install();bs.enable(self.p,self.runner,lambda _:None)
         self.assertEqual(self.p.background_choice.read_text().strip(),NEW)

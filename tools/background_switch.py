@@ -150,6 +150,8 @@ def _rollback(paths, runner, sleep, force=False):
 
 
 def rollback(paths, runner=run, sleep=time.sleep):
+    if not paths.old_plugin_dir.is_dir():
+        raise AtelierError('O plugin antigo (per-monitor-background) não está instalado; não há para onde voltar. Cópia guardada em ~/.local/share/atelier/backups.')
     return _rollback(paths,runner,sleep)
 
 

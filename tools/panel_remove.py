@@ -64,7 +64,15 @@ def restore(paths, backup, runner=run):
         if plugin.exists() or plugin.is_symlink(): raise AtelierError('O plugin do painel já existe em '+str(plugin))
         plugin.parent.mkdir(parents=True,exist_ok=True)
         shutil.move(str(stored),str(plugin))
-    shutil.copy2(saved,paths.shell_json)
+    # Only the bar layout comes back from the backup; later shell.json changes
+    # (other plugins, settings) are kept. The file is copied aside first.
+    try: layout=json.loads(saved.read_text())['bar']['layout']
+    except (OSError,ValueError,KeyError,TypeError): raise AtelierError('Backup sem layout da barra: '+str(saved))
+    if paths.shell_json.is_file(): shutil.copy2(paths.shell_json,backup/'shell.json.before-restore')
+    try: data=json.loads(paths.shell_json.read_text())
+    except (OSError,ValueError): data={}
+    data.setdefault('bar',{})['layout']=layout
+    atomic_json(paths.shell_json,data)
     runner(['omarchy','plugin','enable',PANEL_ID])
     return {'restored':str(backup)}
 

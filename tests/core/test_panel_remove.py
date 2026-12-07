@@ -58,4 +58,13 @@ class Remove(unittest.TestCase):
         self.assertEqual((self.plugin/'Panel.qml').read_text(),'x')
         self.assertEqual(json.loads(self.p.shell_json.read_text()),self.original)
 
+    def test_restore_keeps_later_shell_changes(self):
+        r=pr.remove(self.p,self.runner)
+        data=json.loads(self.p.shell_json.read_text());data['plugins']=[{'id':'later.plugin'}];atomic_json(self.p.shell_json,data)
+        pr.restore(self.p,r['backup'],self.runner)
+        after=json.loads(self.p.shell_json.read_text())
+        self.assertEqual(after['plugins'],[{'id':'later.plugin'}])
+        self.assertEqual(after['bar']['layout'],self.original['bar']['layout'])
+        self.assertTrue((Path(r['backup'])/'shell.json.before-restore').is_file())
+
 if __name__=='__main__': unittest.main()

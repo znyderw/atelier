@@ -363,6 +363,19 @@ Item {
     applyProc.command = pendingApply
     pendingApply = null
     applyProc.running = true
+    applyStartCheck.restart()
+  }
+
+  // Quickshell's Process emits nothing when the program cannot start at all.
+  Timer {
+    id: applyStartCheck
+    interval: 1500
+    repeat: false
+    onTriggered: {
+      if (applyProc.running || applyProc.lastExit >= 0) return
+      Quickshell.execDetached(["notify-send", "atelier", "não foi possível iniciar o atelier-cli."])
+      root.startPendingApply()
+    }
   }
 
   // Notify once both the exit code and the full stderr are in, whatever order they arrive.
