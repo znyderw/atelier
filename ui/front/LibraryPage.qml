@@ -207,6 +207,13 @@ FocusScope {
                     }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                        visible: text !== ''
+                        text: details.item.theme ? 'tema: ' + details.item.theme
+                            : details.item.themeRemoved ? 'tema: removido. some da biblioteca quando você trocar de tema' : ''
+                        color: Style.muted; font.family: Style.mono; font.pixelSize: 11
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                         visible: text !== ''; text: Style.weightLine(details.item)
                         color: Style.muted; font.family: Style.mono; font.pixelSize: 11
                     }

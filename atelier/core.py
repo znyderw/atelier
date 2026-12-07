@@ -250,12 +250,21 @@ class Library:
     def wallpapers(self):
         if self._catalog is not None: return copy.deepcopy(self._catalog)
         items=workshop_items(self.p); seen={Path(item['path']).resolve() for item in items}
-        roots=[self.p.data/'wallpapers',self.p.home/'Wallpapers',self.p.home/'Pictures/Wallpapers',self.p.home/'.config/omarchy/backgrounds']
+        # (folder, theme name or None for own folders / '*' for the current theme).
+        # Atelier's own atelier-applied-* copies are internal: only the one in use
+        # (current/theme) is listed, so removed themes don't linger in the library.
+        roots=[(r,'') for r in (self.p.data/'wallpapers',self.p.home/'Wallpapers',self.p.home/'Pictures/Wallpapers',self.p.home/'.config/omarchy/backgrounds')]
+        by_name={}
         for base in (self.p.stock,self.p.user):
-            if base.is_dir(): roots.extend(d/'backgrounds' for d in base.iterdir() if d.is_dir())
-        roots.append(self.p.current/'theme/backgrounds')
+            if not base.is_dir(): continue
+            for d in sorted(base.iterdir()):
+                if not d.is_dir() or d.name.startswith('atelier-applied-'): continue
+                roots.append((d/'backgrounds',d.name))
+                try: by_name.update({f.name:d.name for f in (d/'backgrounds').rglob('*') if f.is_file()} if (d/'backgrounds').is_dir() else {})
+                except OSError: pass
+        roots.append((self.p.current/'theme/backgrounds','*'))
         state=self.store.load()
-        for root in roots:
+        for root,theme in roots:
             if not root.is_dir(): continue
             for source in sorted(root.rglob('*')):
                 try:
@@ -265,8 +274,10 @@ class Library:
                     key='image:'+digest(path)
                     if any(item['id']==key for item in items): continue
                     managed=state['managed'].get(key)==str(path) and path.is_relative_to((self.p.data/'wallpapers').resolve())
+                    owner=by_name.get(source.name,'') if theme=='*' else theme
                     items.append({'id':key,'name':state.get('wallpaperNames',{}).get(key,path.stem),'origin':'Local','kind':'Estático','image':path.as_uri(),
-                                  'path':str(path),'project':'','description':str(path),'managed':managed})
+                                  'path':str(path),'project':'','description':str(path),'managed':managed,
+                                  'theme':owner,'themeRemoved':theme=='*' and not owner})
                 except OSError: continue
         self._catalog=copy.deepcopy(items)
         return items
