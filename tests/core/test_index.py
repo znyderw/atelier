@@ -5,7 +5,7 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from atelier.core import Paths, Store, Library, atomic_json
-from atelier.index import build_index, write_index, index_path, order, search_text, weight_for, TAG_NAMES
+from atelier.index import anim_for, build_index, write_index, index_path, order, search_text, weight_for, TAG_NAMES
 from atelier.recent import push_recent
 from atelier.weight import WeightStore, weights_path
 
@@ -77,7 +77,7 @@ class Index(unittest.TestCase):
         self.local('Img')
         doc=self.build()
         self.assertEqual(doc['version'],2); self.assertIsInstance(doc['generated'],int)
-        self.assertEqual(set(doc['items'][0]),{'id','name','origin','kind','thumb','favorite','recent','search','weight'})
+        self.assertEqual(set(doc['items'][0]),{'id','name','origin','kind','thumb','favorite','recent','search','weight','anim'})
         self.assertEqual(list(doc['current']),['DP-1'])
         self.assertEqual(doc['current']['DP-1'],'')
 
@@ -114,5 +114,48 @@ class Index(unittest.TestCase):
         self.assertIsNone(weight_for({'kind':'Estático','project':''},{}))
         self.assertIn('Medieval',TAG_NAMES)
         self.assertEqual([i['id'] for i in order([{'id':'b','name':'b'},{'id':'a','name':'Á'}],{},[])],['a','b'])
+
+class Anim(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name).resolve()
+        self.proj=self.root/'proj'; self.proj.mkdir()
+
+    def item(self,kind,data=None,raw=None):
+        if raw is not None: (self.proj/'project.json').write_text(raw)
+        elif data is not None: (self.proj/'project.json').write_text(json.dumps(data))
+        return {'kind':kind,'project':str(self.proj)}
+
+    def test_video_uses_project_file(self):
+        (self.proj/'v.mp4').write_bytes(b'v')
+        self.assertEqual(anim_for(self.item('Vídeo',{'file':'v.mp4'})),str(self.proj/'v.mp4'))
+
+    def test_video_without_file(self):
+        self.assertEqual(anim_for(self.item('Vídeo',{})),'')
+        self.assertEqual(anim_for(self.item('Vídeo',{'file':'v.mp4'})),'')
+
+    def test_video_file_outside_project(self):
+        out=self.root/'fora.mp4'; out.write_bytes(b'v')
+        self.assertEqual(anim_for(self.item('Vídeo',{'file':'../fora.mp4'})),'')
+        self.assertEqual(anim_for(self.item('Vídeo',{'file':str(out)})),'')
+        (self.proj/'link.mp4').symlink_to(out)
+        self.assertEqual(anim_for(self.item('Vídeo',{'file':'link.mp4'})),'')
+
+    def test_scene_with_gif(self):
+        it=self.item('Cena',{})
+        self.assertEqual(anim_for(it),'')
+        (self.proj/'preview.gif').mkdir()
+        self.assertEqual(anim_for(it),'')
+        (self.proj/'preview.gif').rmdir(); (self.proj/'preview.gif').write_bytes(b'g')
+        self.assertEqual(anim_for(it),str(self.proj/'preview.gif'))
+
+    def test_image_and_bad_json(self):
+        self.assertEqual(anim_for({'kind':'Estático','project':''}),'')
+        self.assertEqual(anim_for(self.item('Vídeo',raw='{bad')),'')
+
+    def test_index_items_have_anim(self):
+        t=Index('test_document_shape_version_2'); t.setUp(); self.addCleanup(t.tmp.cleanup)
+        t.local('Img'); t.workshop('1','Cena'); 
+        for it in t.build()['items']: self.assertIn('anim',it); self.assertIsInstance(it['anim'],str)
 
 if __name__=='__main__': unittest.main()

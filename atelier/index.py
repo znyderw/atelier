@@ -1,4 +1,4 @@
-"""Index v2: the only file the bar panel reads (~/.cache/atelier/index.json)."""
+"""Index v2: the only file the wallpaper selector (background plugin) reads (~/.cache/atelier/index.json)."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -26,6 +26,22 @@ def weight_for(item, weights):
     entry = weights.get(Path(item['project']).name)
     if not entry: return None
     return {'level': level(entry), 'vram_mib': entry['vram_mib'], 'cpu_pct': entry['cpu_pct'], 'measured': entry.get('measured')}
+
+
+def anim_for(item):
+    """Absolute path of an animated preview (video file or scene GIF) inside the project, else ''."""
+    try:
+        kind, project = item.get('kind'), item.get('project')
+        if kind not in ('Vídeo', 'Cena') or not project: return ''
+        root = Path(project).resolve()
+        if kind == 'Vídeo':
+            name = json.loads((root / 'project.json').read_text()).get('file')
+            if not isinstance(name, str) or not name: return ''
+            target = (root / name).resolve()
+        else:
+            target = (root / 'preview.gif').resolve()
+        return str(target) if target.is_relative_to(root) and target.is_file() else ''
+    except (OSError, ValueError, AttributeError): return ''
 
 
 def search_text(item):
@@ -88,7 +104,7 @@ def build_index(paths, monitors=None, thumbs=None):
         thumbed = list(pool.map(thumb, ordered))
     items = [{'id': w['id'], 'name': w['name'], 'origin': w['origin'], 'kind': w['kind'], 'thumb': t,
               'favorite': bool(favorites.get(w['id'])), 'recent': rank.get(w['id']),
-              'search': search_text(w), 'weight': weight_for(w, weights)} for w, t in zip(ordered, thumbed)]
+              'search': search_text(w), 'weight': weight_for(w, weights), 'anim': anim_for(w)} for w, t in zip(ordered, thumbed)]
     return {'version': 2, 'generated': int(time.time()), 'current': current_ids(paths, walls, monitors), 'items': items}
 
 
