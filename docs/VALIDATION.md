@@ -272,3 +272,11 @@ A preencher na Tarefa 6:
 - [ ] Setas e roda rolam; Enter e clique aplicam.
 - [ ] Card central anima para vídeo e cena com prévia animada.
 - [ ] Painel removido: layout da barra igual ao anterior, sem o ícone.
+
+### Resultado no desktop — 2026-12-07 17:56
+- `background_switch.py install` + `enable`: plugin do Atelier ativo, `engine: supervisor` (o desktop estava no plugin antigo antes).
+- `atelier-cli reindex`: 221 itens, 26 com `anim`.
+- `panel_remove.py remove`: painel fora da barra, ordem preservada (backup em ~/.local/share/atelier/backups/panel-remove-20261207T175602).
+- `omarchy restart shell`: volta com o plugin do Atelier.
+- `omarchy-shell background pick DP-1`: carrossel abre no wallpaper atual, visual igual ao protótipo; camada `atelier-selector`; cena continua `active`; Esc fecha e a camada some.
+- Não conferido: aplicar pelo carrossel, monitor HDMI-A-1, animação de vídeo no cartão do meio.
